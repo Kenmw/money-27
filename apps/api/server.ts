@@ -187,7 +187,15 @@ app.get("/receipt/:entry", async (req, res) => {
 app.post("/receipt/process", { bodyLimit: 12000000 }, async (req, res) => {
   if (!(await valid(req.headers.cookie))) return res.code(401).send({});
   try {
-    return await processImage(req.body as Buffer);
+    return await processImage(sql, req.body as Buffer);
+  } catch {
+    return res.code(422).send({});
+  }
+});
+app.post("/test-provider", async (req, res) => {
+  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+  try {
+    return await processImage(sql, Buffer.alloc(0), true);
   } catch {
     return res.code(422).send({});
   }

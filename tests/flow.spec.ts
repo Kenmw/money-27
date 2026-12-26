@@ -270,4 +270,29 @@ test("fresh disposable database through first expense", async ({ request }) => {
       })
     ).status(),
   ).toBe(400);
+  expect(
+    (
+      await post({
+        action: "provider",
+        name: "Example",
+        url: "http://localhost",
+        model: "example",
+        key: randomUUID(),
+      })
+    ).status(),
+  ).toBe(400);
+  const loan = (await state()).loans[0].id;
+  const payment = randomUUID();
+  const previous = (await state()).worth;
+  await write({
+    action: "repayment",
+    loan,
+    principal: "20",
+    interest: "3",
+    charges: "2",
+    id: payment,
+  });
+  expect((await state()).loans[0].outstanding).toBe("30.00");
+  await write({ action: "reverse", entry: payment });
+  expect((await state()).worth).toBe(previous);
 });

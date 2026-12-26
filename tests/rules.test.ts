@@ -69,3 +69,12 @@ test("365 day XIRR and withheld costs", () => {
   );
   assert.throws(() => analyze("90", "100", "2025-01-01", "2025-01-01 110"));
 });
+import { allowed } from "../apps/api/provider.ts";
+test("vision host is an exact HTTPS origin", () => {
+  process.env.VISION_HOST = "vision.example.org";
+  assert.throws(() => allowed("https://vision.example.org.attacker.invalid/"));
+  assert.equal(
+    allowed("https://vision.example.org/v1"),
+    "https://vision.example.org/v1",
+  );
+});

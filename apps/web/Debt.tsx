@@ -16,10 +16,12 @@ export function Debt({
   form,
   loans,
   worth,
+  accounts,
 }: {
   form: Form;
   loans: Loan[];
   worth: string;
+  accounts: { id: string; name: string }[];
 }) {
   return (
     <section>
@@ -41,6 +43,34 @@ export function Debt({
           </p>
           <p>{l.terms}</p>
           <pre>{l.schedule}</pre>
+          {form(
+            "repayment",
+            <>
+              <input type="hidden" name="loan" value={l.id} />
+              <label>
+                Pay from
+                <select name="account">
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {["principal", "interest", "charges"].map((n) => (
+                <label key={n}>
+                  {n}
+                  <input
+                    required
+                    name={n}
+                    defaultValue="0"
+                    inputMode="decimal"
+                  />
+                </label>
+              ))}
+            </>,
+            "Record payment today",
+          )}
           {form(
             "outstanding",
             <>

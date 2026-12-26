@@ -1,3 +1,4 @@
+import { configure } from "./provider.ts";
 import { health } from "./health.ts";
 import { analyze } from "../../packages/domain/debt.ts";
 import { allocate } from "./planning.ts";
@@ -80,6 +81,10 @@ from months order by start desc`;
     loans,
     worth,
     health: health(),
+    provider: (
+      await sql`select name,endpoint,model,requests from providers`
+    )[0],
+    allowedHost: process.env.VISION_HOST,
     vision: !!(
       process.env.VISION_URL &&
       process.env.VISION_HOST &&
@@ -103,6 +108,11 @@ export async function save(b: Record<string, string>) {
   const date = today(),
     p = period(date);
   switch (b.action) {
+    case "provider":
+      return configure(sql, b);
+    case "clearProvider":
+      await sql`delete from providers`;
+      return;
     case "loan": {
       const v = analyze(b.proceeds, b.principal, b.disbursed, b.schedule);
       await sql`insert into loans values(${b.id},${b.lender},${b.principal},${b.proceeds},${b.disbursed},${b.schedule},${b.terms},${amount(b.outstanding)},${v.effective},${v.total},${v.cost},${v.withheld}) on conflict(id) do nothing`;

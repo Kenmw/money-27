@@ -44,6 +44,8 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
       const [orig] =
         await t`select * from journal where id=${b.entry} and reversal is null and kind<>'Opening'`;
       if (!orig) throw Error();
+      if (orig.kind === "repayment")
+        await t`update loans set outstanding=outstanding+r.principal from repayments r where loans.id=r.loan and r.entry=${b.entry}`;
       await t`insert into journal(id,kind,day,attributed,reversal,memo) select ${id},'reverse',${day},attributed,id,memo from journal where id=${b.entry}`;
       await t`insert into postings select ${id},account,category,line,goal,-value from postings where entry=${b.entry}`;
       return;
@@ -58,7 +60,19 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
     )
       throw Error();
     const opening = action === "account";
-    const original = amount(opening ? b.opening : b.cost, !opening);
+    if (currency !== "MWK" && action !== "expense") throw Error();
+    const original = amount(
+      opening
+        ? b.opening
+        : action === "repayment"
+          ? Decimal.sum(
+              amount(b.principal),
+              amount(b.interest),
+              amount(b.charges),
+            ).toFixed(2)
+          : b.cost,
+      !opening,
+    );
     const v = new Decimal(original).times(rate).toFixed(2);
     if (!opening && v === "0.00") throw Error();
     const attributed =
@@ -87,6 +101,16 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
           await t`insert into confirmations values(${b.template},${period(attributed).start},${id})`;
         await cash(account, v);
         await t`insert into postings(entry,line,value) values(${id},${b.line},${"-" + v})`;
+        break;
+      case "repayment":
+        await t`insert into repayments values(${id},${b.loan},${b.principal},${b.interest},${b.charges})`;
+        await t`update loans set outstanding=outstanding-${b.principal} where id=${b.loan}`;
+        await cash(account, "-" + v);
+        await t`insert into postings(entry,value) values(${id},${b.principal})`;
+        if (new Decimal(b.interest).gt(0))
+          await spend("Loan interest", b.interest);
+        if (new Decimal(b.charges).gt(0))
+          await spend("Bank charges", b.charges);
         break;
       case "transfer": {
         if (account === b.destination) throw Error();

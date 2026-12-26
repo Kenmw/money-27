@@ -22,6 +22,13 @@ type State = LedgerData & {
     warning: string;
   };
   vision: boolean;
+  provider?: {
+    name: string;
+    model: string;
+    endpoint: string;
+    requests: number;
+  };
+  allowedHost?: string;
   alerts: { category: string; threshold: number }[];
   stats: ReturnType<typeof metrics>;
   setup?: boolean;
@@ -162,7 +169,8 @@ function App() {
               )[action] ?? "",
             );
           } catch {
-            if (action !== "auth") ids.current.set(k, id);
+            if (action !== "auth" && action !== "provider")
+              ids.current.set(k, id);
             say("Connection lost. Retry the same entry to confirm.");
           } finally {
             wait(false);
@@ -687,7 +695,12 @@ function App() {
                 </tbody>
               </table>
             </section>
-            <Debt loans={s.loans} worth={s.worth} form={form} />
+            <Debt
+              accounts={s.accounts}
+              loans={s.loans}
+              worth={s.worth}
+              form={form}
+            />
             <Ledger s={s} form={form} category={category} />
             <section>
               <h2>
@@ -708,7 +721,75 @@ function App() {
                 Last failure {s.health.failed || "none recorded"} · Weekly
                 schedule when enabled · Monday 03:00
               </p>
-              <p>AI {s.vision ? "configured" : "pending"} · Email pending</p>
+              <p>
+                AI {s.provider || s.vision ? "configured" : "pending"} · Email
+                pending
+              </p>
+              <details>
+                <summary>AI provider</summary>
+                {!s.allowedHost ? (
+                  <p>
+                    Set VISION_HOST on the server to enable an approved HTTPS
+                    destination.
+                  </p>
+                ) : (
+                  <>
+                    <p>Approved host · {s.allowedHost}</p>
+                    {s.provider && (
+                      <p>
+                        {s.provider.name} · {s.provider.model} ·{" "}
+                        {s.provider.requests} requests
+                      </p>
+                    )}
+                    {form(
+                      "provider",
+                      <>
+                        {Object.entries({
+                          name: "Provider",
+                          url: "Chat completions URL",
+                          model: "Vision model",
+                          key: "API key",
+                        }).map(([name, label]) => (
+                          <label key={name}>
+                            {label}
+                            <input
+                              required
+                              type={name === "key" ? "password" : "text"}
+                              name={name}
+                              autoComplete="off"
+                            />
+                          </label>
+                        ))}
+                      </>,
+                      "Save encrypted configuration",
+                    )}
+                    <button
+                      onClick={async () => {
+                        try {
+                          const r = await fetch("/test-provider", {
+                            method: "POST",
+                            headers: {
+                              "X-Fin": "1",
+                              "Content-Type": "application/json",
+                            },
+                            body: "{}",
+                          });
+                          say(
+                            r.ok ? "Provider connected" : "Connection failed",
+                          );
+                          await refresh();
+                        } catch {
+                          say("Connection failed");
+                        }
+                      }}
+                    >
+                      Test with a short prompt
+                    </button>
+                    {s.provider &&
+                      form("clearProvider", null, "Remove saved provider")}
+                  </>
+                )}
+              </details>
               {o.preferences.length > 0 && (
                 <p>Reminders · {o.preferences.join(", ")}</p>
               )}

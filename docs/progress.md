@@ -39,3 +39,6 @@ Migration 007 adds budget and debt history, child category rollups, rename/order
 
 ## Reports, offline launch and recurring confirmations
 Closed reports rebuild hourly and on startup. Fresh tests passed for two rebuilds, download, chart appearance, recurring pay uniqueness, Chromium offline reload and WebKit manual replay. Added calculator, recent shortcuts and projection. Repeated recovery drill after separating read-only status from backups. Latest local checks used npm run lint, npm run check, npm test, npm run build and npx playwright test per README.
+
+## Provider settings and repayment splits
+Migrations 009 and 010 add encrypted provider settings and loan payment records. Verified an offline generated-key round trip against trial, denied an unapproved origin and reran the full suite including principal reduction and repayment reversal. No real AI, SFTP or email requests.
