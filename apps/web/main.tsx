@@ -1,3 +1,4 @@
+import { sync, pending, queue, deliver } from "./queue.ts";
 import { Decimal } from "decimal.js";
 import type { metrics } from "../../packages/domain/budget.ts";
 import { Ledger, type LedgerData } from "./Ledger.tsx";
@@ -35,6 +36,30 @@ function App() {
   useEffect(() => {
     refresh().catch(() => say("Unable to connect. Reload to retry."));
   }, []);
+  useEffect(() => {
+    if (!s?.owner) return;
+    async function retry() {
+      try {
+        if (!(await pending()).length) return;
+        const count = await sync();
+        say(
+          count
+            ? count + " pending or failed. Sign in and check connectivity."
+            : "Synchronized",
+        );
+        await refresh();
+      } catch {
+        say("Offline · sync pending");
+      }
+    }
+    void retry();
+    window.addEventListener("online", retry);
+    window.addEventListener("focus", retry);
+    return () => {
+      window.removeEventListener("online", retry);
+      window.removeEventListener("focus", retry);
+    };
+  }, [!!s?.owner]);
   function form(action: string, children: ReactNode, label: string) {
     return (
       <form
@@ -43,26 +68,61 @@ function App() {
           if (busy) return;
           const f = e.currentTarget;
           const data = Object.fromEntries(new FormData(f));
-          const k = JSON.stringify([action, data]);
+          const photo = data.photo as File | undefined;
+          delete data.photo;
+          if (
+            action === "logout" &&
+            (await pending()).length &&
+            !confirm("Unsynced entries remain on this device. Sign out?")
+          )
+            return;
+          const k = JSON.stringify([action, data, photo?.name]);
           const id = ids.current.get(k) ?? crypto.randomUUID();
           wait(true);
           say("");
           try {
-            const r = await fetch(action === "auth" ? "/auth" : "/save", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "X-Fin": "1" },
-              body: JSON.stringify({ ...data, action, id }),
-            });
-            if (!r.ok) {
-              say(
-                r.status === 429
-                  ? "Too many attempts. Try again in one minute."
-                  : action === "auth"
-                    ? "Check your password or setup code."
-                    : "Check your entries and try again.",
-              );
-              if (r.status === 401) await refresh();
-              return;
+            if (action === "expense") {
+              const item = {
+                id,
+                body: JSON.stringify({ ...data, action, id }),
+                photo,
+              };
+              let response;
+              try {
+                response = await deliver(item);
+              } catch {
+                await queue(item);
+                say("Saved on device · pending sync");
+                f.reset();
+                return;
+              }
+              if (!response.ok) {
+                ids.current.set(k, id);
+                say(
+                  response.status === 401
+                    ? "Sign in again"
+                    : "Check expense or photo. Verify activity before retrying.",
+                );
+                await refresh();
+                return;
+              }
+            } else {
+              const r = await fetch(action === "auth" ? "/auth" : "/save", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Fin": "1" },
+                body: JSON.stringify({ ...data, action, id }),
+              });
+              if (!r.ok) {
+                say(
+                  r.status === 429
+                    ? "Too many attempts. Try again in one minute."
+                    : action === "auth"
+                      ? "Check your password or setup code."
+                      : "Check your entries and try again.",
+                );
+                if (r.status === 401) await refresh();
+                return;
+              }
             }
             await refresh();
             ids.current.delete(k);
@@ -280,7 +340,59 @@ function App() {
                     />
                   </label>
                   <details>
-                    <summary>Note, split or foreign currency</summary>
+                    <summary>Receipt, note, split or foreign currency</summary>
+                    <label>
+                      Camera or gallery · up to 12 MB
+                      <input type="file" accept="image/*" name="photo" />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        const f = e.currentTarget.form!;
+                        const file = new FormData(f).get("photo") as File;
+                        if (
+                          !file.size ||
+                          !confirm(
+                            "Send a resized copy of this receipt to your configured AI provider?",
+                          )
+                        )
+                          return;
+                        wait(true);
+                        try {
+                          const r = await fetch("/receipt/process", {
+                            method: "POST",
+                            headers: {
+                              "X-Fin": "1",
+                              "Content-Type": "application/octet-stream",
+                            },
+                            body: file,
+                          });
+                          if (!r.ok) throw Error();
+                          const v = await r.json();
+                          for (const [k, x] of Object.entries({
+                            memo: v.merchant,
+                            date: v.date,
+                            cost: v.total,
+                            currency: "MWK",
+                          }))
+                            (
+                              f.elements.namedItem(k) as HTMLInputElement
+                            ).value = x;
+                          say(
+                            "Review all suggestions against the original before saving.",
+                          );
+                        } catch {
+                          say(
+                            "Provider unavailable or uncertain. Enter manually.",
+                          );
+                        } finally {
+                          wait(false);
+                        }
+                      }}
+                    >
+                      Process with AI
+                    </button>
+                    <label>Suggestions require review.</label>
                     <label>
                       Note
                       <input name="memo" />

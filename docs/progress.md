@@ -24,3 +24,6 @@ Migration 003, budget.ts and planning.ts passed README checks and both browser s
 
 ## M4 increment
 Migration 004 deduplicates reached thresholds on dashboard refresh. Privacy, category progress and current-period CSV/XLSX download implemented. README checks passed with spreadsheet escaping and HTTP downloads. Remaining period navigation, additional charts, drilldowns and scheduled close reports.
+
+## M5 increment
+Migration 005, manifest, IndexedDB queue and authenticated private originals. WebKit empty photo initially failed, omitted empty File and verified offline reconnect once. PNG round trip, invalid file and AI rejection tests passed. OpenAI-compatible environment adapter has no live checks. Outstanding cold offline start, conflict UI, calculator, recent categories, HEIC device validation, item-level OCR review and provider management.

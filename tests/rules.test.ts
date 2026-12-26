@@ -51,3 +51,9 @@ test("safe spreadsheet strings", () => {
     /SUM\(1\)&amp;/,
   );
 });
+import { suggestion } from "../apps/api/vision.ts";
+test("reject malformed AI totals", () => {
+  assert.throws(() =>
+    suggestion('{"merchant":"X","date":"2027-01-01","total":"-1"}'),
+  );
+});

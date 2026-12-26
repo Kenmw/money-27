@@ -10,6 +10,7 @@ export type LedgerData = {
     name: string;
     value: string;
     tags: string;
+    photo: boolean;
     reversible: boolean;
     currency: string;
     original: string;
@@ -214,6 +215,7 @@ export function Ledger({
               · {h.tags || h.kind} · {h.value}
             </summary>
             {h.name} · {h.memo} · {h.original} {h.currency} × {h.rate}
+            {h.photo && <a href={"/receipt/" + h.id}> Download receipt</a>}
             {h.reversible &&
               form(
                 "reverse",

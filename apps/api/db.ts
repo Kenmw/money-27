@@ -26,7 +26,7 @@ export async function dashboard() {
     await sql`select c.name,coalesce(b.fixed,false) fixed, b.planned, coalesce(sum(e.value),0) actual,coalesce(b.planned,0)-coalesce(sum(e.value),0) remaining from categories c left join budgets b on b.category=c.name and b.start=${p.start} left join movements e on e.category=c.name and e.attributed>=${p.start} and e.attributed<${p.end} group by c.name,b.planned,b.fixed order by planned desc nulls last,c.name`;
   const cards = await sql`select * from cards`;
   const history =
-    await sql`select m.id,m.kind,m.day::text,m.memo,a.name,m.value,m.currency,m.original,m.rate, (select string_agg(coalesce(category,line::text),', ') from postings where entry=m.id) tags, r.id is null and m.kind not in ('Opening','reverse') reversible from movements m join accounts a on a.id=m.account left join journal r on r.reversal=m.id order by m.day desc,m.created desc`;
+    await sql`select exists(select from receipts where entry=m.id) photo,m.id,m.kind,m.day::text,m.memo,a.name,m.value,m.currency,m.original,m.rate, (select string_agg(coalesce(category,line::text),', ') from postings where entry=m.id) tags, r.id is null and m.kind not in ('Opening','reverse') reversible from movements m join accounts a on a.id=m.account left join journal r on r.reversal=m.id order by m.day desc,m.created desc`;
   const income =
     await sql`select l.line,coalesce(f.expected,0) expected,coalesce(-sum(m.value),0) received from unnest(enum_range(null::income_line)) l(line) left join forecasts f on f.line=l.line and f.start=${p.start} left join movements m on m.line=l.line and m.attributed>=${p.start} and m.attributed<${p.end} group by l.line,f.expected`;
   const goals =

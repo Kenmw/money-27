@@ -176,3 +176,4 @@ summary{cursor:pointer;font-weight:600;padding:12px 0}details{border-bottom:1px 
 .figures{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.figures div{background:#edf5fa;padding:12px;border-radius:10px;font-size:14px}.figures strong{display:block;font-size:19px}
 progress{width:100%;accent-color:#068979}
 @media(prefers-color-scheme:dark){body{background:#08182a;color:#e4effb}section,.figures div{background:#143250}small,a{color:#78e7cd}.red{color:#ffa998}}
+main{padding-bottom:calc(20px + env(safe-area-inset-bottom))}

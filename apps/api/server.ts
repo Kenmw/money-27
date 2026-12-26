@@ -1,3 +1,5 @@
+import { processImage } from "./vision.ts";
+import { upload, receipt } from "./receipts.ts";
 import { csv, workbook } from "../../packages/domain/export.ts";
 import Fastify from "fastify";
 import rate from "@fastify/rate-limit";
@@ -54,7 +56,10 @@ app.addHook("onRequest", async (req, res) => {
     req.method === "POST" &&
     (req.headers.origin !== origin ||
       req.headers["x-fin"] !== "1" ||
-      req.headers["content-type"] !== "application/json")
+      req.headers["content-type"] !==
+        (req.url.startsWith("/receipt/")
+          ? "application/octet-stream"
+          : "application/json"))
   )
     return res.code(403).send({});
 });
@@ -132,6 +137,46 @@ app.get("/report/:format", async (req, res) => {
             }),
           ),
         );
+});
+app.addContentTypeParser(
+  "application/octet-stream",
+  { parseAs: "buffer", bodyLimit: 12000000 },
+  (_req, data, done) => done(null, data),
+);
+app.post("/receipt/:entry", { bodyLimit: 12000000 }, async (req, res) => {
+  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+  try {
+    return (await upload(
+      (req.params as { entry: string }).entry,
+      req.body as Buffer,
+    ))
+      ? {}
+      : res.code(409).send({});
+  } catch {
+    return res.code(400).send({});
+  }
+});
+app.get("/receipt/:entry", async (req, res) => {
+  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+  try {
+    const { file, mime } = await receipt(
+      (req.params as { entry: string }).entry,
+    );
+    return res
+      .type(mime)
+      .header("Content-Disposition", "attachment")
+      .send(file);
+  } catch {
+    return res.code(404).send({});
+  }
+});
+app.post("/receipt/process", { bodyLimit: 12000000 }, async (req, res) => {
+  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+  try {
+    return await processImage(req.body as Buffer);
+  } catch {
+    return res.code(422).send({});
+  }
 });
 app.post("/save", async (req, res) => {
   if (!(await valid(req.headers.cookie))) return res.code(401).send({});

@@ -78,6 +78,15 @@ test("fresh disposable database through first expense", async ({ request }) => {
       path: "test-results/" + engine.name() + "-desktop.png",
       fullPage: true,
     });
+    if (engine === webkit) {
+      await p.context().setOffline(true);
+      await fill("cost", "1");
+      await click("Save expense");
+      await visible("Saved on device · pending sync");
+      await p.context().setOffline(false);
+      await visible("Synchronized");
+      await visible("MWK 459.00");
+    }
     await click("Sign out");
     await visible("Welcome back");
     await browser.close();
@@ -99,7 +108,7 @@ test("fresh disposable database through first expense", async ({ request }) => {
   };
   expect((await post({ ...data, cost: "-1" })).status()).toBe(400);
   await Promise.all([post(data), post(data)]);
-  expect((await state()).accounts[0].balance).toBe("459.99");
+  expect((await state()).accounts[0].balance).toBe("458.99");
   const destination = randomUUID();
   async function write(body: object) {
     expect((await post({ ...data, id: randomUUID(), ...body })).status()).toBe(
@@ -129,7 +138,7 @@ test("fresh disposable database through first expense", async ({ request }) => {
   });
   expect(
     (await state()).accounts.map((a: { balance: string }) => a.balance),
-  ).toEqual(["100.00", "357.99"]);
+  ).toEqual(["100.00", "356.99"]);
   expect((await state()).goals[0].saved).toBe("100.00");
   await write({ action: "card", name: "Debit", account: data.account });
   expect((await state()).cards[0].account).toBe(data.account);
@@ -146,9 +155,9 @@ test("fresh disposable database through first expense", async ({ request }) => {
     second: "Housing",
     id: entry,
   });
-  expect((await state()).accounts[1].balance).toBe("458.74");
+  expect((await state()).accounts[1].balance).toBe("457.74");
   await write({ action: "reverse", entry });
-  expect((await state()).accounts[1].balance).toBe("468.99");
+  expect((await state()).accounts[1].balance).toBe("467.99");
   await write({ action: "allocate", total: "2400" });
   expect((await state()).rows[0].planned).toBe("100.00");
   expect(
@@ -163,4 +172,21 @@ test("fresh disposable database through first expense", async ({ request }) => {
   expect((await state()).alerts.length).toBeGreaterThan(0);
   for (const fmt of ["csv", "xlsx"])
     expect((await request.get(origin + "/report/" + fmt)).status()).toBe(200);
+  const photo = await (
+    await import("sharp")
+  )
+    .default({
+      create: { width: 10, height: 10, channels: 3, background: "white" },
+    })
+    .png()
+    .toBuffer();
+  const url = origin + "/receipt/" + data.id;
+  const upload = (data: Buffer) =>
+    request.post(url, {
+      headers: { ...headers, "Content-Type": "application/octet-stream" },
+      data,
+    });
+  expect((await upload(Buffer.from("invalid"))).status()).toBe(400);
+  expect((await upload(photo)).status()).toBe(200);
+  expect(await (await request.get(url)).body()).toEqual(photo);
 });
