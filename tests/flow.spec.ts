@@ -200,4 +200,21 @@ test("fresh disposable database through first expense", async ({ request }) => {
     schedule: "2026-01-01 110",
   });
   expect((await state()).loans[0].effective).toBe("10.0000");
+  await write({ action: "category", name: "Produce", parent: "Groceries" });
+  const before = (await state()).stats.spent;
+  await write({ category: "Produce", cost: "2" });
+  await write({
+    action: "editCategory",
+    category: "Produce",
+    label: "Fruit",
+    position: "3",
+    archived: "on",
+  });
+  expect(
+    (await state()).rows.find((r: { name: string }) => r.name === "Produce")
+      .archived,
+  ).toBeTruthy();
+  await write({ action: "refund", category: "Produce", cost: "2" });
+  expect((await state()).stats.spent).toEqual(before);
+  expect((await state()).trends).toHaveLength(13);
 });

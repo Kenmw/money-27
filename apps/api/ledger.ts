@@ -11,8 +11,20 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
     case "goal":
       await sql`insert into goals values(${b.name.trim()},${amount(b.target, true)},${b.due},${amount(b.monthly, true)})`;
       return;
+    case "editCategory":
+      if (!b.label.trim() || !/^\d{1,5}$/.test(b.position)) throw Error();
+      await sql`update categories set label=${b.label.trim()},position=${b.position},archived=${b.archived === "on"} where name=${category}`;
+      return;
     case "category":
-      await sql`insert into categories(name) values(${b.name.trim()})`;
+      if (
+        !b.name.trim() ||
+        (b.parent &&
+          !(
+            await sql`select from categories where name=${b.parent} and parent is null and not archived`
+          ).length)
+      )
+        throw Error();
+      await sql`insert into categories(name,parent) values(${b.name.trim()},${b.parent || null})`;
       return;
     case "forecast":
       await sql`insert into forecasts values(${start},${b.line},${amount(b.expected)}) on conflict(start,line) do update set expected=excluded.expected`;
@@ -44,7 +56,9 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
     const v = new Decimal(original).times(rate).toFixed(2);
     if (!opening && v === "0.00") throw Error();
     const attributed =
-      action === "income" && b.attribution ? b.attribution : day;
+      ["income", "refund"].includes(action) && b.attribution
+        ? b.attribution
+        : day;
     if (
       !(
         await t`insert into journal(id,kind,day,attributed,memo,original,currency,rate) values(${id},${opening ? "Opening" : action},${day},${attributed},${b.memo || ""},${original},${currency},${rate}) on conflict(id) do nothing returning id`
@@ -68,6 +82,20 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
         break;
       case "transfer": {
         if (account === b.destination) throw Error();
+        if (b.goal) {
+          const reserve = b.withdraw ? account : b.destination;
+          if (
+            !(
+              await t`select from accounts where id=${reserve} and kind='Savings' for update`
+            ).length
+          )
+            throw Error();
+          if (b.withdraw) {
+            const [held] =
+              await t`select coalesce(sum(value),0) total from postings where goal=${b.goal} and account=${account}`;
+            if (new Decimal(held.total).lt(v)) throw Error();
+          }
+        }
         const fee = amount(b.fee || "0");
         const from = b.withdraw ? b.goal : null,
           to = b.withdraw ? null : b.goal || null;

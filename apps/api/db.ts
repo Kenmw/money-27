@@ -25,7 +25,7 @@ export async function dashboard() {
   const [owner] = await sql`select step,annual,fy,preferences from owner`;
   const accounts = await sql`select * from balances order by name`;
   const rows =
-    await sql`select c.name,coalesce(b.fixed,false) fixed, b.planned, coalesce(sum(e.value),0) actual,coalesce(b.planned,0)-coalesce(sum(e.value),0) remaining from categories c left join budgets b on b.category=c.name and b.start=${p.start} left join movements e on e.category=c.name and e.attributed>=${p.start} and e.attributed<${p.end} group by c.name,b.planned,b.fixed order by planned desc nulls last,c.name`;
+    await sql`select c.name,c.parent,c.archived,coalesce(c.label,c.name) label,coalesce(b.fixed,false) fixed, b.planned, coalesce(sum(e.value),0) actual,coalesce(b.planned,0)-coalesce(sum(e.value),0) remaining from categories c left join budgets b on b.category=c.name and b.start=${p.start} left join category_movements e on e.name=c.name and e.attributed>=${p.start} and e.attributed<${p.end} group by c.name,b.planned,b.fixed order by planned desc nulls last,c.position,c.name`;
   const cards = await sql`select * from cards`;
   const history =
     await sql`select exists(select from receipts where entry=m.id) photo,m.id,m.kind,m.day::text,m.memo,a.name,m.value,m.currency,m.original,m.rate, (select string_agg(coalesce(category,line::text),', ') from postings where entry=m.id) tags, r.id is null and m.kind not in ('Opening','reverse') reversible from movements m join accounts a on a.id=m.account left join journal r on r.reversal=m.id order by m.day desc,m.created desc`;
@@ -36,21 +36,41 @@ export async function dashboard() {
   const sum = (values: string[]) => Decimal.sum(0, ...values).toFixed(2);
   const stats = metrics(
     date,
-    rows.map((r) => ({ planned: r.planned, actual: r.actual, fixed: r.fixed })),
+    rows
+      .filter((r) => !r.parent)
+      .map((r) => ({ planned: r.planned, actual: r.actual, fixed: r.fixed })),
     sum(accounts.filter((a) => a.kind !== "Savings").map((a) => a.balance)),
     sum(income.map((i) => i.received)),
     sum(goals.map((g) => g.net)),
   );
   await sql`insert into alerts(start,category,threshold)
-select ${p.start},m.category,t from movements m left join budgets b on b.start=${p.start} and b.category=m.category cross join unnest(array[0,75,90,100]) t
-where m.category is not null and m.attributed>=${p.start} and m.attributed<${p.end} group by m.category,t,b.planned having sum(m.value)>0 and case when coalesce(b.planned,0)=0 then t=0 else t>0 and sum(m.value)*100>=b.planned*t end on conflict do nothing`;
+select ${p.start},m.name,t from category_movements m left join budgets b on b.start=${p.start} and b.category=m.name cross join unnest(array[0,75,90,100]) t
+where m.name is not null and m.attributed>=${p.start} and m.attributed<${p.end} group by m.name,t,b.planned having sum(m.value)>0 and case when coalesce(b.planned,0)=0 then t=0 else t>0 and sum(m.value)*100>=b.planned*t end on conflict do nothing`;
   const alerts =
     await sql`select category,max(threshold) threshold from alerts where start=${p.start} group by category`;
   const loans = await sql`select * from loans order by effective`;
   const worth = new Decimal(sum(accounts.map((a) => a.balance)))
     .minus(sum(loans.map((l) => l.outstanding)))
     .toFixed(2);
+  const trends =
+    await sql`with months as (select generate_series(${p.start}::date-interval '12 months',${p.start}::date,interval '1 month')::date as start)
+select start::text,(start+interval '1 month')::date::text as ending,
+coalesce((select sum(value) from movements where category is not null and attributed>=start and attributed<start+interval '1 month'),0) as expenses,
+coalesce((select -sum(value) from movements where line is not null and attributed>=start and attributed<start+interval '1 month'),0) as income,
+coalesce((select sum(value) from movements where account is not null and day<start+interval '1 month'),0)-coalesce((select sum(amount) from (select distinct on(loan) amount from debts_history where changed at time zone 'Africa/Blantyre'<start+interval '1 month' order by loan,changed desc) debts),0) as worth
+from months order by start desc`;
+  const breakdown = rows.map((r) => ({
+    ...r,
+    childBalance: new Decimal(r.planned || 0)
+      .minus(
+        sum(
+          rows.filter((c) => c.parent === r.name).map((c) => c.planned || "0"),
+        ),
+      )
+      .toFixed(2),
+  }));
   return {
+    trends,
     loans,
     worth,
     health: health(),
@@ -68,7 +88,7 @@ where m.category is not null and m.attributed>=${p.start} and m.attributed<${p.e
     goals,
     owner,
     accounts,
-    rows,
+    rows: breakdown,
     date,
     ...p,
   };

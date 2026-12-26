@@ -33,3 +33,6 @@ Migration 006 persists comparisons and outstanding debt. README checks passed in
 
 ## M7 increment
 Added optional systemd timers, Restic backup, isolated restore and dashboard status. Local encrypted Restic 0.18 drill using t12382 and matching synthetic PNG passed after switching to relative snapshot paths. Compared checksums, migration names and balances in network-isolated PostgreSQL. Checked both systemd calendars, shell syntax and Compose config. No live SFTP, timer installation, production pause/resume or email test.
+
+## Follow-up acceptance checks
+Migration 007 adds budget and debt history, child category rollups, rename/order/archive with stable keys. Added reusable sources, refund attribution, withdrawal constraints and 13-period history. Re-ran browser and PostgreSQL checks with child purchase and refund and confirmed reconciliation. Trial upgrade retains 459.99 cash.

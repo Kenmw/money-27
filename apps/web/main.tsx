@@ -23,13 +23,6 @@ type State = LedgerData & {
   date: string;
   end: string;
   year: string;
-
-  rows: {
-    name: string;
-    planned: string | null;
-    actual: string;
-    remaining: string;
-  }[];
 };
 const money = (v: string) => v.replace(/\B(?=(\d{3})+\.)/g, ",");
 function App() {
@@ -179,9 +172,14 @@ function App() {
     <label>
       Category
       <select name="category" defaultValue="Groceries">
-        {s?.rows?.map((r) => (
-          <option key={r.name}>{r.name}</option>
-        ))}
+        {s?.rows
+          ?.filter((r) => !r.archived)
+          .map((r) => (
+            <option value={r.name} key={r.name}>
+              {r.parent ? r.parent + " / " : ""}
+              {r.label}
+            </option>
+          ))}
       </select>
     </label>
   );
@@ -419,9 +417,14 @@ function App() {
                     <label>
                       Second category
                       <select name="second">
-                        {s.rows.map((r) => (
-                          <option key={r.name}>{r.name}</option>
-                        ))}
+                        {s.rows
+                          .filter((r) => !r.archived)
+                          .map((r) => (
+                            <option value={r.name} key={r.name}>
+                              {r.parent ? r.parent + " / " : ""}
+                              {r.label}
+                            </option>
+                          ))}
                       </select>
                     </label>
                     <label>
@@ -582,7 +585,18 @@ function App() {
                 <tbody>
                   {s.rows.map((r) => (
                     <tr key={r.name}>
-                      <td>{r.name}</td>
+                      <td>
+                        {r.parent ? "↳ " + r.parent + " / " : ""}
+                        {r.label}
+                        {r.archived ? " (archived)" : ""}
+                        {r.childBalance.startsWith("-") && (
+                          <small>
+                            {" "}
+                            · Child limits exceed plan by{" "}
+                            {r.childBalance.slice(1)}
+                          </small>
+                        )}
+                      </td>
                       <td>{r.planned ? money(r.planned) : "—"}</td>
                       <td>{money(r.actual)}</td>
                       <td className={r.remaining.startsWith("-") ? "red" : ""}>
