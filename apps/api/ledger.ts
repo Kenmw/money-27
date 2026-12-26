@@ -75,6 +75,16 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
       const [orig] =
         await t`select * from journal where id=${b.entry} and reversal is null and kind<>'Opening'`;
       if (!orig) throw Error();
+      if (orig.kind === "transfer") {
+        // Serialize with deposits and withdrawals on the same savings account.
+        await t`select from accounts a join postings p on p.account=a.id
+          where p.entry=${b.entry} and p.goal is not null for update of a`;
+        const uncovered = await t`select from postings original
+          where original.entry=${b.entry} and original.goal is not null and original.value>0
+          and original.value>(select sum(p.value) from postings p
+            where p.account=original.account and p.goal=original.goal)`;
+        if (uncovered.length) throw Error("Reverse the withdrawal first");
+      }
       if (orig.kind === "repayment")
         await t`update loans set outstanding=outstanding+r.principal from repayments r where loans.id=r.loan and r.entry=${b.entry}`;
       await t`insert into journal(id,kind,day,attributed,reversal,memo) select ${id},'reverse',${day},attributed,id,memo from journal where id=${b.entry}`;
@@ -128,8 +138,19 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
         await t`insert into postings(entry,value) values(${id},${"-" + v})`;
         break;
       case "income":
-        if (b.template)
-          await t`insert into confirmations values(${b.template},${period(attributed).start},${id})`;
+        if (b.template) {
+          const [template] =
+            await t`select id from recurring where id=${b.template}
+            and account=${account} and line=${b.line} and active for update`;
+          if (!template) throw Error("Invalid recurring deposit");
+          const confirmed =
+            await t`insert into confirmations(template,start,entry)
+            values(${template.id},${period(attributed).start},${id})
+            on conflict(template,start) do update set entry=excluded.entry
+            where exists(select from journal where reversal=confirmations.entry)
+            returning entry`;
+          if (!confirmed.length) throw Error("Already confirmed");
+        }
         await cash(account, v);
         await t`insert into postings(entry,line,value) values(${id},${b.line},${"-" + v})`;
         break;

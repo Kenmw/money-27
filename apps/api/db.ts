@@ -72,7 +72,7 @@ from months order by start desc`;
   }));
   return {
     recurring:
-      await sql`select *,exists(select from confirmations c where c.template=r.id and c.start=${p.start}) confirmed from recurring r where active order by memo`,
+      await sql`select *,exists(select from confirmations c where c.template=r.id and c.start=${p.start} and not exists(select from journal j where j.reversal=c.entry)) confirmed from recurring r where active order by memo`,
     allocations:
       await sql`with current_plan as (select distinct on(category) * from allocations where fy=${p.year} order by category,id desc)
 select a.category,a.amount,a.quarters,q.n,coalesce(sum(b.planned),0) assigned,(a.quarters->>(q.n-1))::numeric-coalesce(sum(b.planned),0) room

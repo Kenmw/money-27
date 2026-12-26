@@ -155,7 +155,9 @@ test("fresh disposable database through first expense", async ({ request }) => {
     monthly: "20",
     due: "2030-01-01",
   });
+  const deposit = randomUUID();
   await write({
+    id: deposit,
     action: "transfer",
     destination,
     cost: "100",
@@ -259,7 +261,14 @@ test("fresh disposable database through first expense", async ({ request }) => {
     id: template,
   });
   expect((await state()).recurring[0].confirmed).toBeFalsy();
-  await write({ action: "income", template, line: "Allowances", cost: "10" });
+  const receipt = randomUUID();
+  await write({
+    id: receipt,
+    action: "income",
+    template,
+    line: "Allowances",
+    cost: "10",
+  });
   expect((await state()).recurring[0].confirmed).toBeTruthy();
   expect(
     (
@@ -310,4 +319,41 @@ test("fresh disposable database through first expense", async ({ request }) => {
     (await post({ ...data, id: randomUUID(), items, cost: "7" })).status(),
   ).toBe(400);
   await write({ items, cost: "8" });
+
+  await write({ action: "reverse", entry: receipt });
+  expect((await state()).recurring[0].confirmed).toBeFalsy();
+  const replacement = {
+    action: "income",
+    template,
+    line: "Allowances",
+    cost: "12",
+  };
+  expect(
+    (
+      await post({ ...data, ...replacement, id: randomUUID(), line: "Salary" })
+    ).status(),
+  ).toBe(400);
+  await write(replacement);
+  expect((await state()).income[1].received).toBe("12.00");
+  await write({ action: "pause", template });
+  await write({
+    action: "transfer",
+    account: destination,
+    destination: data.account,
+    cost: "20",
+    goal: "Emergency",
+    withdraw: "on",
+  });
+  expect(
+    (
+      await post({
+        ...data,
+        id: randomUUID(),
+        action: "reverse",
+        entry: deposit,
+      })
+    ).status(),
+  ).toBe(400);
+  expect((await state()).goals[0].saved).toBe("80.00");
+  expect((await state()).accounts[0].balance).toBe("80.00");
 });

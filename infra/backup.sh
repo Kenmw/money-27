@@ -7,6 +7,7 @@ case "$RESTIC_REPOSITORY" in
   sftp:*) : ;;
   *) [[ ${FIN_LOCAL_TEST:-} == 1 && "$RESTIC_REPOSITORY" == /tmp/* ]] || exit 1 ;;
 esac
+case "${1:-}" in backup|verify) job=$1 ;; *) exit 2 ;; esac
 exec 9>"$root/backups/job.lock"
 flock -n 9
 stage="$root/backups/staging"
@@ -19,7 +20,7 @@ cleanup(){
   if [[ $paused == true ]]; then docker compose start app || result=1; fi
   if [[ -n $container ]]; then docker stop "$container" >/dev/null || result=1; fi
   if [[ $result != 0 ]]; then
-    date -Is > "$status.failed"
+    date -Is > "$status.$job-failed"
     if [[ ${FIN_LOCAL_TEST:-} != 1 && ${FIN_ALERT_EMAIL:-} =~ ^[[:alnum:]_.+%-]+@[[:alnum:].-]+$ ]]; then
       printf 'To: %s\nSubject: Fin recovery job failed\n\nCheck the recovery service journal on your VM.\n' "$FIN_ALERT_EMAIL" | /usr/sbin/sendmail -t -oi || true
     fi
