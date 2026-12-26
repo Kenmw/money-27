@@ -1,0 +1,123 @@
+import Fastify from "fastify";
+import rate from "@fastify/rate-limit";
+import files from "@fastify/static";
+import argon from "argon2";
+import { randomBytes, createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { sql, dashboard, save } from "./db.ts";
+const root = process.env.FIN_ROOT!,
+  origin = process.env.ORIGIN!;
+const secure = new URL(origin).protocol === "https:";
+if (!secure && !["localhost", "127.0.0.1"].includes(new URL(origin).hostname))
+  throw Error("HTTPS required");
+const key = () => randomBytes(32).toString("hex");
+const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+const secret = path.join(root, "config/setup");
+for (const dir of [
+  "config",
+  "receipts",
+  "loans/documents",
+  "reports",
+  "backups/staging",
+  "logs",
+  "tmp",
+])
+  fs.accessSync(path.join(root, dir), fs.constants.W_OK);
+const owner = async () => (await sql`select password from owner`)[0];
+if (process.argv.includes("--recover")) {
+  const password = fs.readFileSync(0, "utf8").trimEnd();
+  if (password.length < 12 || !(await owner()))
+    throw Error("Owner and 12+ characters required");
+  const hash = await argon.hash(password, { type: argon.argon2id });
+  await sql.begin(async (tx) => {
+    await tx`update owner set password=${hash}`;
+    await tx`delete from sessions`;
+  });
+  await sql.end();
+  process.exit();
+}
+if (!(await owner()) && !fs.existsSync(secret))
+  fs.writeFileSync(secret, key() + "\n", { flag: "wx", mode: 0o600 });
+const app = Fastify({ bodyLimit: 8192 });
+await app.register(rate, { global: false });
+app.addHook("onRequest", async (req, res) => {
+  res
+    .header(
+      "Content-Security-Policy",
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    )
+    .header("Cache-Control", "no-store")
+    .header("X-Content-Type-Options", "nosniff");
+  if (
+    req.method === "POST" &&
+    (req.headers.origin !== origin ||
+      req.headers["x-fin"] !== "1" ||
+      req.headers["content-type"] !== "application/json")
+  )
+    return res.code(403).send({});
+});
+await app.register(files, { root: path.resolve("apps/web/dist") });
+const token = (cookie = "") =>
+  digest(cookie.match(/(?:^|; )fin=([a-f0-9]{64})/)?.[1] ?? "");
+const valid = async (cookie?: string) =>
+  !!(
+    await sql`select from sessions where token=${token(cookie)} and expires>now()`
+  ).length;
+const cookie = (value: string) =>
+  "fin=" +
+  value +
+  "; Path=/; HttpOnly; SameSite=Strict" +
+  (secure ? "; Secure" : "");
+app.get("/api", async (req) =>
+  (await valid(req.headers.cookie)) ? dashboard() : { setup: !(await owner()) },
+);
+app.post(
+  "/auth",
+  { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+  async (req, res) => {
+    const { password, code } = req.body as Record<string, string>;
+    const found = await owner();
+    if (
+      typeof password !== "string" ||
+      password.length < 12 ||
+      password.length > 256 ||
+      (found
+        ? code !== undefined || !(await argon.verify(found.password, password))
+        : code !== fs.readFileSync(secret, "utf8").trim())
+    )
+      return res.code(401).send({});
+    if (!found) {
+      const hash = await argon.hash(password, { type: argon.argon2id });
+      if (
+        !(
+          await sql`insert into owner(password) values(${hash}) on conflict do nothing returning id`
+        ).length
+      )
+        return res.code(409).send({});
+      fs.unlinkSync(secret);
+    }
+    const id = key();
+    await sql`delete from sessions where expires<=now()`;
+    await sql`insert into sessions values(${digest(id)},now()+interval '12 hours')`;
+    res.header("Set-Cookie", cookie(id));
+    return {};
+  },
+);
+app.post("/save", async (req, res) => {
+  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+  const b = req.body as Record<string, string>;
+  if (b.action === "logout") {
+    await sql`delete from sessions where token=${token(req.headers.cookie)}`;
+    res.header("Set-Cookie", cookie("") + "; Max-Age=0");
+  } else {
+    try {
+      if (Object.values(b).some((x) => typeof x !== "string")) throw Error();
+      await save(b);
+    } catch {
+      return res.code(400).send({});
+    }
+  }
+  return {};
+});
+await app.listen({ host: process.env.HOST ?? "127.0.0.1", port: 3000 });

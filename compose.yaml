@@ -1,0 +1,44 @@
+name: fin
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_USER: fin
+    volumes:
+      - ${FIN_ROOT:-/var/lib/fin}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD","pg_isready","-U","fin"]
+      interval: 5s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://fin:${POSTGRES_PASSWORD}@db/fin
+      ORIGIN: https://${DOMAIN:?required}
+      HOST: 0.0.0.0
+      FIN_ROOT: /data
+    volumes:
+      - ${FIN_ROOT:-/var/lib/fin}/config:/data/config
+      - ${FIN_ROOT:-/var/lib/fin}/receipts:/data/receipts
+      - ${FIN_ROOT:-/var/lib/fin}/loans:/data/loans
+      - ${FIN_ROOT:-/var/lib/fin}/reports:/data/reports
+      - ${FIN_ROOT:-/var/lib/fin}/backups:/data/backups
+      - ${FIN_ROOT:-/var/lib/fin}/logs:/data/logs
+      - ${FIN_ROOT:-/var/lib/fin}/tmp:/data/tmp
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["443:443"]
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+volumes:
+  certificates:

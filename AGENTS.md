@@ -1,0 +1,4 @@
+# Fin development
+Read FIN-CODEX.md, docs/ROADMAP.md and docs/progress.md before changes. Preserve user work. Advance one runnable milestone at a time. Never deploy, push main, send email or share financial records during development.
+Keep React under apps/web, HTTP and session logic in apps/api, SQL in the database module and numbered migrations, pure rules under packages/domain. Isolate future integrations and workers. Use strict TypeScript, exact MWK amounts and Blantyre dates. Never trust client totals or AI output. Require authentication, same-origin writes, validation and retry safety. Preserve existing migrations and external data. Keep secrets, private files and fixtures out of builds and version control.
+Run README checks on disposable PostgreSQL. Test mobile and desktop, failures and retries. Update docs/progress.md with commands, evidence, gaps and next step. Distinguish device and production checks from local tests.

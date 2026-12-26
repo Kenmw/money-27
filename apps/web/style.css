@@ -1,0 +1,174 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #eef3f8;
+  color: #122c48;
+  font: 16px/1.55 system-ui;
+}
+header,
+.line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+header,
+.dark {
+  background: #0b2342;
+  color: white;
+}
+header {
+  padding: 10px max(5%, calc(50% - 540px));
+  font-size: 26px;
+}
+main {
+  max-width: 1120px;
+  margin: auto;
+  padding: 36px 20px;
+}
+section {
+  background: white;
+  padding: 26px;
+  border-radius: 18px;
+  box-shadow: 0 5px 22px #142a4510;
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.wizard {
+  max-width: 480px;
+  margin: 7vh auto;
+  border-top: 5px solid #1ab69b;
+  padding: 34px;
+}
+small {
+  color: #087367;
+  letter-spacing: 0.14em;
+  font-weight: 750;
+}
+h1,
+h2 {
+  margin: 4px 0 16px;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+h2 {
+  font-size: 21px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  gap: 24px;
+}
+aside {
+  grid-column: 2;
+  grid-row: 1;
+}
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 15px 0;
+}
+input,
+select,
+button {
+  font: inherit;
+  font-size: 16px;
+  border-radius: 9px;
+  padding: 11px;
+  min-height: 46px;
+}
+input:not([type="checkbox"]),
+select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #bbcada;
+  background: #f7fafc;
+  color: #102847;
+  margin-top: 6px;
+}
+input[type="checkbox"] {
+  vertical-align: middle;
+  margin-right: 10px;
+}
+input[name="cost"] {
+  font-size: 26px;
+}
+button {
+  border: 0;
+  cursor: pointer;
+  background: #daf5ef;
+  color: #07584f;
+  font-weight: 650;
+  padding-inline: 18px;
+}
+button:hover {
+  filter: brightness(0.92);
+}
+form button {
+  width: 100%;
+  background: #086d63;
+  color: white;
+  margin-top: 10px;
+}
+header button {
+  margin: 0;
+  background: #203e60;
+}
+table {
+  width: 100%;
+  table-layout: fixed;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+  margin-top: 20px;
+  font-size: 14px;
+}
+td,
+th {
+  border-bottom: 1px solid #e1e9ef;
+  padding: 11px 2px;
+}
+td:first-child,
+th:first-child {
+  text-align: left;
+  width: 31%;
+}
+.red {
+  color: #b02737;
+  font-weight: bold;
+}
+output:not(:empty) {
+  position: sticky;
+  top: 8px;
+  display: block;
+  padding: 12px;
+  background: #ffedbd;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  z-index: 1;
+}
+@media (max-width: 800px) {
+  .grid {
+    display: block;
+  }
+  main {
+    padding: 18px 12px;
+  }
+  section,
+  .wizard {
+    padding: 18px;
+  }
+  table {
+    font-size: 13px;
+  }
+  h1 {
+    font-size: 26px;
+  }
+  .line {
+    flex-wrap: wrap;
+  }
+}

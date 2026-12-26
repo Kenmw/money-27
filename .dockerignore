@@ -1,0 +1,9 @@
+**
+!apps/
+!apps/**
+!packages/
+!packages/**
+!migrations/
+!migrations/**
+!package*.json
+**/dist

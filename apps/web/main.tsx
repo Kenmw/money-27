@@ -1,0 +1,347 @@
+import { useEffect, useState, useRef, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+type State = {
+  setup?: boolean;
+  owner?: { step: number; annual: string; fy: number; preferences: string[] };
+  date: string;
+  end: string;
+  year: string;
+  accounts: { id: string; name: string; balance: string }[];
+  rows: {
+    name: string;
+    planned: string | null;
+    actual: string;
+    remaining: string;
+  }[];
+};
+const money = (v: string) => v.replace(/\B(?=(\d{3})+\.)/g, ",");
+function App() {
+  const [s, set] = useState<State>(),
+    [msg, say] = useState(""),
+    [busy, wait] = useState(false),
+    [panel, show] = useState("");
+  const ids = useRef(new Map<string, string>());
+  async function refresh() {
+    const r = await fetch("/api");
+    if (!r.ok) throw Error();
+    set(await r.json());
+  }
+  useEffect(() => {
+    refresh().catch(() => say("Unable to connect. Reload to retry."));
+  }, []);
+  function form(action: string, children: ReactNode, label: string) {
+    return (
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          const f = e.currentTarget;
+          const data = Object.fromEntries(new FormData(f));
+          const k = JSON.stringify([action, data]);
+          const id = ids.current.get(k) ?? crypto.randomUUID();
+          wait(true);
+          say("");
+          try {
+            const r = await fetch(action === "auth" ? "/auth" : "/save", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-Fin": "1" },
+              body: JSON.stringify({ ...data, action, id }),
+            });
+            if (!r.ok) {
+              say(
+                r.status === 429
+                  ? "Too many attempts. Try again in one minute."
+                  : action === "auth"
+                    ? "Check your password or setup code."
+                    : "Check your entries and try again.",
+              );
+              if (r.status === 401) await refresh();
+              return;
+            }
+            await refresh();
+            ids.current.delete(k);
+            f.reset();
+            show("");
+            say(
+              (
+                {
+                  expense: "Expense saved",
+                  budget: "Budget updated",
+                  account: "Account created",
+                  plan: "Annual plan saved",
+                } as Record<string, string>
+              )[action] ?? "",
+            );
+          } catch {
+            if (action === "expense" || action === "account")
+              ids.current.set(k, id);
+            say("Connection lost. Retry the same entry to confirm.");
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        {children}
+        <button disabled={busy}>{label}</button>
+      </form>
+    );
+  }
+  const field = (name: string, label: string, value = "") => (
+    <label>
+      {label}
+      <input
+        required
+        name={name}
+        inputMode="decimal"
+        defaultValue={value}
+        placeholder="0.00"
+      />
+    </label>
+  );
+  const category = (
+    <label>
+      Category
+      <select name="category" defaultValue="Groceries">
+        {s?.rows?.map((r) => (
+          <option key={r.name}>{r.name}</option>
+        ))}
+      </select>
+    </label>
+  );
+  const account = form(
+    "account",
+    <>
+      <label>
+        Cash account name
+        <input required name="name" maxLength={60} placeholder="Wallet" />
+      </label>
+      {field("opening", "Opening balance · MWK", "0")}
+    </>,
+    "Create account",
+  );
+  const o = s?.owner;
+  const plan = form(
+    "plan",
+    field("annual", "Annual spending target · MWK", o?.annual ?? ""),
+    "Save annual plan",
+  );
+  function content() {
+    if (!s) return <p>{msg ? "Offline" : "Loading Fin…"}</p>;
+    if (!o)
+      return (
+        <section className="wizard">
+          <small>PERSONAL FINANCE</small>
+          <h1>{s.setup ? "Set up Fin" : "Welcome back"}</h1>
+          {s.setup && <p>✓ Storage and PostgreSQL ready</p>}
+          {form(
+            "auth",
+            <>
+              {s.setup && (
+                <label>
+                  One-time setup code
+                  <input name="code" required autoComplete="off" />
+                </label>
+              )}
+              <label>
+                Password
+                <input
+                  type="password"
+                  minLength={12}
+                  maxLength={256}
+                  name="password"
+                  required
+                  placeholder="At least 12 characters"
+                  autoComplete={s.setup ? "new-password" : "current-password"}
+                />
+              </label>
+            </>,
+            s.setup ? "Create owner" : "Sign in",
+          )}
+        </section>
+      );
+    const balances = s.accounts.map((a) => (
+      <p className="line" key={a.id}>
+        {a.name}
+        <strong>MWK {money(a.balance)}</strong>
+      </p>
+    ));
+    if (o.step < 4)
+      return (
+        <section className="wizard">
+          <small>SETUP · {o.step + 1} OF 4</small>
+          <h1>
+            {
+              [
+                "Local settings",
+                "Review categories",
+                "Your cash accounts",
+                "Plan for FY " + s.year,
+              ][o.step]
+            }
+          </h1>
+          {
+            [
+              <p>
+                Malawian kwacha (MWK) · Africa/Blantyre
+                <br />
+                Your month starts on the 25th.
+              </p>,
+              <p>{s.rows.map((r) => r.name).join(" · ")}</p>,
+              <>
+                {balances}
+                {account}
+              </>,
+              o.annual === null ? plan : null,
+            ][o.step]
+          }
+          {o.step < 3 &&
+            (o.step !== 2 || balances.length > 0) &&
+            form(
+              "next",
+              <input type="hidden" name="step" value={o.step} />,
+              "Continue",
+            )}
+          {o.step === 3 &&
+            o.annual !== null &&
+            form(
+              "finish",
+              <>
+                <p>
+                  Optional services are pending. Select reminders for later
+                  setup.
+                </p>
+                {["AI", "Email", "Backups"].map((x) => (
+                  <label key={x}>
+                    <input type="checkbox" name={x} />
+                    {x}
+                  </label>
+                ))}
+              </>,
+              "Open dashboard",
+            )}
+        </section>
+      );
+    return (
+      <>
+        <small>OVERVIEW · MWK</small>
+        <h1>
+          {new Date(s.end).toLocaleDateString("en-GB", {
+            month: "long",
+            year: "numeric",
+            timeZone: "UTC",
+          })}
+        </h1>
+        <div className="grid">
+          <aside>
+            <section>
+              <h2>Quick expense</h2>
+              {form(
+                "expense",
+                <>
+                  {field("cost", "Amount · MWK")}
+                  {category}
+                  <label>
+                    Pay from
+                    <select name="account">
+                      {s.accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Purchase date
+                    <input
+                      type="date"
+                      name="date"
+                      required
+                      defaultValue={s.date}
+                      max={s.date}
+                    />
+                  </label>
+                </>,
+                "Save expense",
+              )}
+            </section>
+          </aside>
+          <div>
+            <section className="dark">
+              <h2>Cash balances</h2>
+              {balances}
+              <button
+                onClick={() => show(panel === "account" ? "" : "account")}
+              >
+                + Add account
+              </button>
+              {panel === "account" && account}
+            </section>
+            <section>
+              <h2>Monthly budget</h2>
+              <p>25th – 24th · All figures in MWK</p>
+              <button onClick={() => show(panel === "budget" ? "" : "budget")}>
+                Set monthly limit
+              </button>
+              {panel === "budget" &&
+                form(
+                  "budget",
+                  <>
+                    {category}
+                    {field("planned", "Monthly limit")}
+                  </>,
+                  "Save budget",
+                )}
+              <table>
+                <thead>
+                  <tr>
+                    {["Category", "Plan", "Actual", "Left"].map((x) => (
+                      <th key={x}>{x}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.rows.map((r) => (
+                    <tr key={r.name}>
+                      <td>{r.name}</td>
+                      <td>{r.planned ? money(r.planned) : "—"}</td>
+                      <td>{money(r.actual)}</td>
+                      <td className={r.remaining.startsWith("-") ? "red" : ""}>
+                        {money(r.remaining)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+            <section>
+              <h2>
+                FY {o.fy} target · MWK {money(o.annual)}
+              </h2>
+              <button onClick={() => show(panel === "plan" ? "" : "plan")}>
+                Edit FY {s.year}
+              </button>
+              {panel === "plan" && plan}
+              <p>Pending services · AI, email and backups</p>
+              {o.preferences.length > 0 && (
+                <p>Reminders · {o.preferences.join(", ")}</p>
+              )}
+            </section>
+          </div>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <header>
+        <b>◩ Fin</b>
+        {o && form("logout", null, "Sign out")}
+      </header>
+      <main>
+        <output role="status">{busy ? "Saving…" : msg}</output>
+        {content()}
+      </main>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
