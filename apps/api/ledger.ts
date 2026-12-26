@@ -1,0 +1,101 @@
+import type postgres from "postgres";
+import { Decimal } from "decimal.js";
+import { amount, period, today } from "../../packages/domain/index.ts";
+Decimal.set({ precision: 48 });
+export async function post(sql: postgres.Sql, b: Record<string, string>) {
+  const { action, id, account, category } = b;
+  const day = b.date || today(),
+    start = period(today()).start;
+  if (day > today() || !/^\d{4}-\d\d-\d\d$/.test(day)) throw Error();
+  switch (action) {
+    case "goal":
+      await sql`insert into goals values(${b.name.trim()},${amount(b.target, true)},${b.due},${amount(b.monthly, true)})`;
+      return;
+    case "category":
+      await sql`insert into categories(name) values(${b.name.trim()})`;
+      return;
+    case "forecast":
+      await sql`insert into forecasts values(${start},${b.line},${amount(b.expected)}) on conflict(start,line) do update set expected=excluded.expected`;
+      return;
+    case "card":
+      await sql`insert into cards values(${b.name.trim()},${account})`;
+      return;
+  }
+  await sql.begin(async (t) => {
+    if (action === "reverse") {
+      const [orig] =
+        await t`select * from journal where id=${b.entry} and reversal is null and kind<>'Opening'`;
+      if (!orig) throw Error();
+      await t`insert into journal(id,kind,day,attributed,reversal,memo) select ${id},'reverse',${day},attributed,id,memo from journal where id=${b.entry}`;
+      await t`insert into postings select ${id},account,category,line,goal,-value from postings where entry=${b.entry}`;
+      return;
+    }
+    const currency = b.currency?.trim().toUpperCase() || "MWK",
+      rate = currency === "MWK" ? "1" : b.rate;
+    if (
+      !/^[A-Z]{3}$/.test(currency) ||
+      !/^\d{1,12}(\.\d{1,8})?$/.test(rate) ||
+      !new Decimal(rate).isPositive() ||
+      new Decimal(rate).isZero()
+    )
+      throw Error();
+    const opening = action === "account";
+    const original = amount(opening ? b.opening : b.cost, !opening);
+    const v = new Decimal(original).times(rate).toFixed(2);
+    if (!opening && v === "0.00") throw Error();
+    const attributed =
+      action === "income" && b.attribution ? b.attribution : day;
+    if (
+      !(
+        await t`insert into journal(id,kind,day,attributed,memo,original,currency,rate) values(${id},${opening ? "Opening" : action},${day},${attributed},${b.memo || ""},${original},${currency},${rate}) on conflict(id) do nothing returning id`
+      ).length
+    )
+      return;
+    const cash = (a: string, x: string, g: string | null = null) =>
+      t`insert into postings(entry,account,value,goal) values(${id},${a},${x},${g})`;
+    const spend = (c: string, x: string) =>
+      t`insert into postings(entry,category,value) values(${id},${c},${x})`;
+    switch (action) {
+      case "account":
+        if (!b.name.trim() || b.name.length > 60) throw Error();
+        await t`insert into accounts values(${id},${b.name.trim()},${original},${b.kind || "Cash"})`;
+        await cash(id, v);
+        await t`insert into postings(entry,value) values(${id},${"-" + v})`;
+        break;
+      case "income":
+        await cash(account, v);
+        await t`insert into postings(entry,line,value) values(${id},${b.line},${"-" + v})`;
+        break;
+      case "transfer": {
+        if (account === b.destination) throw Error();
+        const fee = amount(b.fee || "0");
+        const from = b.withdraw ? b.goal : null,
+          to = b.withdraw ? null : b.goal || null;
+        await cash(account, "-" + v, from);
+        await cash(b.destination, v, to);
+        if (new Decimal(fee).gt(0)) {
+          await cash(account, "-" + fee);
+          await spend("Bank charges", fee);
+        }
+        break;
+      }
+      case "refund":
+        await cash(account, v);
+        await spend(category, "-" + v);
+        break;
+      case "expense": {
+        await cash(account, "-" + v);
+        if (b.split) {
+          const other = amount(b.split, true),
+            rest = new Decimal(v).minus(other);
+          if (rest.lte(0)) throw Error();
+          await spend(b.second, other);
+          await spend(category, rest.toFixed(2));
+        } else await spend(category, v);
+        break;
+      }
+      default:
+        throw Error();
+    }
+  });
+}

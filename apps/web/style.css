@@ -172,3 +172,4 @@ output:not(:empty) {
     flex-wrap: wrap;
   }
 }
+summary{cursor:pointer;font-weight:600;padding:12px 0}details{border-bottom:1px solid #abbaca55;margin-bottom:12px}details form{padding-bottom:14px}

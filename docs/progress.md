@@ -15,3 +15,6 @@ Used README local commands and a second disposable database created with `docker
 ## Resume here
 Finish M1 release checks on an isolated Ubuntu test host. Exercise installer reruns with populated bind mounts and Caddy, verify HTTPS cookie and session expiry, test rate limiting and recovery in CI. Optional services need actual configuration flows in M5/M7. No file access is exposed. Rate limiting behind Caddy currently shares one proxy address. The annual target is a single current value, no distribution or historical versions. Refresh to see changes from another device. Request IDs survive immediate retries only in the same page. No automated backups or validated restore yet.
 Next implementation is M2 migration 002. Backfill immutable opening and expense postings with unique request references and reconciliation tests before enabling transfers. Keep the M1 browser path passing.
+
+## M2 increment
+Migration 002 reconciled trial to 459.99 and 40.11. README checks passed including both layouts and ledger integration in tests/flow.spec.ts. Linked payment options use underlying accounts. Remaining work includes recurring confirmations, income source reuse, category hierarchy and lifecycle, refund attribution, stronger goal constraints and historical net worth.

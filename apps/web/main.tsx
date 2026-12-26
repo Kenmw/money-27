@@ -1,12 +1,13 @@
+import { Ledger, type LedgerData } from "./Ledger.tsx";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-type State = {
+type State = LedgerData & {
   setup?: boolean;
   owner?: { step: number; annual: string; fy: number; preferences: string[] };
   date: string;
   end: string;
   year: string;
-  accounts: { id: string; name: string; balance: string }[];
+
   rows: {
     name: string;
     planned: string | null;
@@ -112,8 +113,16 @@ function App() {
     "account",
     <>
       <label>
-        Cash account name
+        Account name
         <input required name="name" maxLength={60} placeholder="Wallet" />
+      </label>
+      <label>
+        Type
+        <select name="kind">
+          {["Cash", "Bank", "Mobile money", "Savings"].map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
       </label>
       {field("opening", "Opening balance · MWK", "0")}
     </>,
@@ -243,6 +252,11 @@ function App() {
                   <label>
                     Pay from
                     <select name="account">
+                      {s.cards.map((c) => (
+                        <option value={c.account} key={c.name}>
+                          Card · {c.name}
+                        </option>
+                      ))}
                       {s.accounts.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name}
@@ -260,6 +274,33 @@ function App() {
                       max={s.date}
                     />
                   </label>
+                  <details>
+                    <summary>Note, split or foreign currency</summary>
+                    <label>
+                      Note
+                      <input name="memo" />
+                    </label>
+                    <label>
+                      Currency
+                      <input name="currency" defaultValue="MWK" />
+                    </label>
+                    <label>
+                      MWK per unit
+                      <input name="rate" />
+                    </label>
+                    <label>
+                      Second category
+                      <select name="second">
+                        {s.rows.map((r) => (
+                          <option key={r.name}>{r.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Amount assigned to second category (MWK)
+                      <input name="split" />
+                    </label>
+                  </details>
                 </>,
                 "Save expense",
               )}
@@ -313,6 +354,7 @@ function App() {
                 </tbody>
               </table>
             </section>
+            <Ledger s={s} form={form} category={category} />
             <section>
               <h2>
                 FY {o.fy} target · MWK {money(o.annual)}

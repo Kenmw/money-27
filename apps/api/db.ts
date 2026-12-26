@@ -1,3 +1,4 @@
+import { post } from "./ledger.ts";
 import postgres from "postgres";
 import { readFileSync, readdirSync } from "node:fs";
 import { period, today, amount } from "../../packages/domain/index.ts";
@@ -17,24 +18,22 @@ export async function dashboard() {
   const date = today(),
     p = period(date);
   const [owner] = await sql`select step,annual,fy,preferences from owner`;
-  const accounts =
-    await sql`select a.id,a.name,a.opening-coalesce(sum(e.cost),0) balance from accounts a left join expenses e on e.account=a.id group by a.id order by name`;
+  const accounts = await sql`select * from balances order by name`;
   const rows =
-    await sql`select c.name, b.planned, coalesce(sum(e.cost),0) actual,coalesce(b.planned,0)-coalesce(sum(e.cost),0) remaining from categories c left join budgets b on b.category=c.name and b.start=${p.start} left join expenses e on e.category=c.name and e.purchased>=${p.start} and e.purchased<${p.end} group by c.name,b.planned order by planned desc nulls last,c.name`;
-  return { owner, accounts, rows, date, ...p };
+    await sql`select c.name, b.planned, coalesce(sum(e.value),0) actual,coalesce(b.planned,0)-coalesce(sum(e.value),0) remaining from categories c left join budgets b on b.category=c.name and b.start=${p.start} left join movements e on e.category=c.name and e.attributed>=${p.start} and e.attributed<${p.end} group by c.name,b.planned order by planned desc nulls last,c.name`;
+  const cards = await sql`select * from cards`;
+  const history =
+    await sql`select m.id,m.kind,m.day::text,m.memo,a.name,m.value,m.currency,m.original,m.rate, (select string_agg(coalesce(category,line::text),', ') from postings where entry=m.id) tags, r.id is null and m.kind not in ('Opening','reverse') reversible from movements m join accounts a on a.id=m.account left join journal r on r.reversal=m.id order by m.day desc,m.created desc`;
+  const income =
+    await sql`select l.line,coalesce(f.expected,0) expected,coalesce(-sum(m.value),0) received from unnest(enum_range(null::income_line)) l(line) left join forecasts f on f.line=l.line and f.start=${p.start} left join movements m on m.line=l.line and m.attributed>=${p.start} and m.attributed<${p.end} group by l.line,f.expected`;
+  const goals =
+    await sql`select g.name,g.target,g.due::text,g.monthly,coalesce(sum(m.value),0) saved,coalesce(sum(m.value) filter(where attributed>=${p.start} and attributed<${p.end}),0) net,greatest(0,ceil((target-coalesce(sum(m.value),0))/monthly)) months from goals g left join movements m on g.name=m.goal group by g.name`;
+  return { history, cards, income, goals, owner, accounts, rows, date, ...p };
 }
 export async function save(b: Record<string, string>) {
   const date = today(),
     p = period(date);
   switch (b.action) {
-    case "account":
-      if (!b.name.trim() || b.name.length > 60) throw Error();
-      await sql`insert into accounts values(${b.id},${b.name.trim()},${amount(b.opening)}) on conflict(id) do nothing`;
-      return;
-    case "expense":
-      if (!/^\d{4}-\d\d-\d\d$/.test(b.date) || b.date > date) throw Error();
-      await sql`insert into expenses(id,account,category,cost,purchased) values(${b.id},${b.account},${b.category},${amount(b.cost, true)},${b.date}) on conflict(id) do nothing`;
-      return;
     case "budget":
       await sql`insert into budgets values(${b.category},${p.start},${amount(b.planned)}) on conflict(category,start) do update set planned=excluded.planned`;
       return;
@@ -48,6 +47,6 @@ export async function save(b: Record<string, string>) {
       await sql`update owner set step=step+1 where step=${b.step} and (step<2 or (step=2 and exists(select from accounts)))`;
       return;
     default:
-      throw Error();
+      return post(sql, b);
   }
 }
