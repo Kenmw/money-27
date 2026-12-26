@@ -70,6 +70,12 @@ from months order by start desc`;
       .toFixed(2),
   }));
   return {
+    recurring:
+      await sql`select *,exists(select from confirmations c where c.template=r.id and c.start=${p.start}) confirmed from recurring r where active order by memo`,
+    archive: readdirSync(process.env.FIN_ROOT + "/reports")
+      .filter((f) => /^\d{4}-\d{2}-25\.(xlsx|csv)$/.test(f))
+      .sort()
+      .reverse(),
     trends,
     loans,
     worth,

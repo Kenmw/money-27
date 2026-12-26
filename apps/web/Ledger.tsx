@@ -1,6 +1,14 @@
 import { Decimal } from "decimal.js";
 import { useState, type ReactNode } from "react";
 export type LedgerData = {
+  recurring: {
+    id: string;
+    memo: string;
+    line: string;
+    cost: string;
+    account: string;
+    confirmed: boolean;
+  }[];
   rows: {
     name: string;
     label: string;
@@ -167,6 +175,47 @@ export function Ledger({
           {input("expected", "Monthly expectation")}
         </>,
       )}
+      {box(
+        "Prepare recurring pay",
+        "recurring",
+        <>
+          {line}
+          {account("account", "Deposit to")}
+          {input("cost", "Usual amount")}
+          {input("memo", "Source")}
+        </>,
+      )}
+      {s.recurring.map((r) => (
+        <details key={r.id}>
+          <summary>
+            {r.memo} · {r.line} ·{" "}
+            {r.confirmed ? "Confirmed" : "Awaiting confirmation"}
+          </summary>
+          {!r.confirmed &&
+            form(
+              "income",
+              <>
+                {Object.entries({
+                  template: r.id,
+                  line: r.line,
+                  account: r.account,
+                  memo: r.memo,
+                }).map(([name, value]) => (
+                  <input key={name} type="hidden" name={name} value={value} />
+                ))}
+                {input("cost", "Received amount", "text", true, r.cost)}
+                {input("date", "Received on", "date", true, s.date)}
+                {input("attribution", "Budget date", "date", true, s.date)}
+              </>,
+              "Confirm deposit",
+            )}
+          {form(
+            "pause",
+            <input type="hidden" name="template" value={r.id} />,
+            "Stop reminders",
+          )}
+        </details>
+      ))}
       {s.goals.map((g) => (
         <p key={g.name}>
           <strong>{g.name}</strong> · {g.saved} of {g.target} · {g.months}{" "}

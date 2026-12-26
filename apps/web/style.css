@@ -178,3 +178,12 @@ progress{width:100%;accent-color:#068979}
 @media(prefers-color-scheme:dark){body{background:#08182a;color:#e4effb}section,.figures div{background:#143250}small,a{color:#78e7cd}.red{color:#ffa998}}
 main{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 textarea{display:block;width:100%;min-height:90px;font:inherit}pre{white-space:pre-wrap}
+header button{color:white}
+aside form button[type=button]{width:auto;padding:7px 10px;margin:4px;background:#d6f6eb;color:#085449;font-size:14px}
+@media(max-width:800px){
+aside form>button:last-child{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));box-shadow:0 4px 12px #08182a30}
+aside label{margin:8px 0}
+aside summary{padding:6px 0}
+aside details{margin-bottom:5px}
+header button{font-size:14px;padding:8px}
+}

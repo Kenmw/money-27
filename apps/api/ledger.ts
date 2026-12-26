@@ -8,6 +8,12 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
     start = period(today()).start;
   if (day > today() || !/^\d{4}-\d\d-\d\d$/.test(day)) throw Error();
   switch (action) {
+    case "recurring":
+      await sql`insert into recurring(id,line,account,cost,memo) values(${id},${b.line},${account},${amount(b.cost, true)},${b.memo || ""}) on conflict do nothing`;
+      return;
+    case "pause":
+      await sql`update recurring set active=false where id=${b.template}`;
+      return;
     case "goal":
       await sql`insert into goals values(${b.name.trim()},${amount(b.target, true)},${b.due},${amount(b.monthly, true)})`;
       return;
@@ -77,6 +83,8 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
         await t`insert into postings(entry,value) values(${id},${"-" + v})`;
         break;
       case "income":
+        if (b.template)
+          await t`insert into confirmations values(${b.template},${period(attributed).start},${id})`;
         await cash(account, v);
         await t`insert into postings(entry,line,value) values(${id},${b.line},${"-" + v})`;
         break;

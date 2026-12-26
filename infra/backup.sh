@@ -10,7 +10,7 @@ esac
 exec 9>"$root/backups/job.lock"
 flock -n 9
 stage="$root/backups/staging"
-status="$root/logs/backup"
+status="$root/backup-status/backup"
 query="select id,balance from balances order by id;select name from migrations order by name;"
 paused=false
 container=
@@ -47,7 +47,7 @@ backup)
   date -Is > "$status.success"
   ;;
 verify)
-  target=$(mktemp -d "$root/tmp/drill.XXXXXXXX")
+  target=$(mktemp -d "$root/backups/drill.XXXXXXXX")
   restic restore latest --tag fin --target "$target" --verify
   cd "$target"
   sha256sum -c backups/staging/checksums

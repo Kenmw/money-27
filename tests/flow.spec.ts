@@ -26,7 +26,9 @@ test("fresh disposable database through first expense", async ({ request }) => {
         .first()
         .fill(value);
     const visible = (s: string) =>
-      expect(p.getByText(s, { exact: true }).first()).toBeVisible({
+      expect(
+        p.getByText(s, { exact: true }).filter({ visible: true }).first(),
+      ).toBeVisible({
         timeout: 4000,
       });
     await p.goto(origin);
@@ -59,6 +61,13 @@ test("fresh disposable database through first expense", async ({ request }) => {
       ).toBe(401);
     } else await click("Sign in");
     await visible("Monthly budget");
+    await p.getByText("Budget shares & cash flow", { exact: true }).click();
+    await expect(
+      p.getByRole("img", {
+        name: "Share of monthly planned spending by category",
+      }),
+    ).toBeVisible();
+    await p.getByText("Budget shares & cash flow", { exact: true }).click();
     await p.setViewportSize({ width: 390, height: 844 });
     await fill("cost", "20.05");
     await click("Save expense");
@@ -78,6 +87,22 @@ test("fresh disposable database through first expense", async ({ request }) => {
       path: "test-results/" + engine.name() + "-desktop.png",
       fullPage: true,
     });
+    if (engine === chromium) {
+      await p.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+      await p.context().setOffline(true);
+      await p.reload();
+      await visible("Offline expense");
+      await p.context().setOffline(false);
+      await click("Reconnect");
+      await visible("Monthly budget");
+      await p.getByText("Budget shares & cash flow", { exact: true }).click();
+      await expect(
+        p.getByRole("img", {
+          name: "Share of monthly planned spending by category",
+        }),
+      ).toBeVisible();
+      await p.getByText("Budget shares & cash flow", { exact: true }).click();
+    }
     if (engine === webkit) {
       await p.context().setOffline(true);
       await fill("cost", "1");
@@ -217,4 +242,32 @@ test("fresh disposable database through first expense", async ({ request }) => {
   await write({ action: "refund", category: "Produce", cost: "2" });
   expect((await state()).stats.spent).toEqual(before);
   expect((await state()).trends).toHaveLength(13);
+  const { closeReports } = await import("../apps/api/close.ts");
+  await closeReports();
+  await closeReports();
+  expect(
+    (await request.get(origin + "/archive/2000-12-25.xlsx")).status(),
+  ).toBe(200);
+  await (await import("../apps/api/db.ts")).sql.end();
+  const template = randomUUID();
+  await write({
+    action: "recurring",
+    line: "Allowances",
+    cost: "10",
+    id: template,
+  });
+  expect((await state()).recurring[0].confirmed).toBeFalsy();
+  await write({ action: "income", template, line: "Allowances", cost: "10" });
+  expect((await state()).recurring[0].confirmed).toBeTruthy();
+  expect(
+    (
+      await post({
+        ...data,
+        action: "income",
+        template,
+        line: "Allowances",
+        id: randomUUID(),
+      })
+    ).status(),
+  ).toBe(400);
 });

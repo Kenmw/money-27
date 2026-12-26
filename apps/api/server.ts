@@ -1,3 +1,4 @@
+import { closeReports } from "./close.ts";
 import { processImage } from "./vision.ts";
 import { upload, receipt } from "./receipts.ts";
 import { csv, workbook } from "../../packages/domain/export.ts";
@@ -22,7 +23,6 @@ for (const dir of [
   "receipts",
   "loans/documents",
   "reports",
-  "backups/staging",
   "logs",
   "tmp",
 ])
@@ -30,7 +30,7 @@ for (const dir of [
 const owner = async () => (await sql`select password from owner`)[0];
 if (process.argv.includes("--recover")) {
   const password = fs.readFileSync(0, "utf8").trimEnd();
-  if (password.length < 12 || !(await owner()))
+  if (password.length < 12 || password.length > 256 || !(await owner()))
     throw Error("Owner and 12+ characters required");
   const hash = await argon.hash(password, { type: argon.argon2id });
   await sql.begin(async (tx) => {
@@ -110,6 +110,18 @@ app.post(
     return {};
   },
 );
+app.get("/archive/:file", async (req, res) => {
+  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+  const { file } = req.params as { file: string };
+  if (!/^\d{4}-\d{2}-25\.(xlsx|csv)$/.test(file)) return res.code(404).send({});
+  try {
+    return res
+      .header("Content-Disposition", "attachment; filename=" + file)
+      .send(await fs.promises.readFile(path.join(root, "reports", file)));
+  } catch {
+    return res.code(404).send({});
+  }
+});
 app.get("/report/:format", async (req, res) => {
   if (!(await valid(req.headers.cookie))) return res.code(401).send({});
   const format = (req.params as { format: string }).format;
@@ -200,3 +212,14 @@ await app.listen({
   host: process.env.HOST ?? "127.0.0.1",
   port: Number(new URL(origin).port || 3000),
 });
+
+async function tick() {
+  try {
+    await closeReports();
+  } catch {
+    console.error("Monthly report generation failed");
+  } finally {
+    setTimeout(tick, 3600000).unref();
+  }
+}
+void tick();

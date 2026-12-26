@@ -36,3 +36,6 @@ Added optional systemd timers, Restic backup, isolated restore and dashboard sta
 
 ## Follow-up acceptance checks
 Migration 007 adds budget and debt history, child category rollups, rename/order/archive with stable keys. Added reusable sources, refund attribution, withdrawal constraints and 13-period history. Re-ran browser and PostgreSQL checks with child purchase and refund and confirmed reconciliation. Trial upgrade retains 459.99 cash.
+
+## Reports, offline launch and recurring confirmations
+Closed reports rebuild hourly and on startup. Fresh tests passed for two rebuilds, download, chart appearance, recurring pay uniqueness, Chromium offline reload and WebKit manual replay. Added calculator, recent shortcuts and projection. Repeated recovery drill after separating read-only status from backups. Latest local checks used npm run lint, npm run check, npm test, npm run build and npx playwright test per README.

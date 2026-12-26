@@ -3,7 +3,9 @@ export function health() {
   const root = process.env.FIN_ROOT!;
   function timestamp(name: string) {
     try {
-      return statSync(root + "/logs/backup." + name).mtime.toISOString();
+      return statSync(
+        root + "/backup-status/backup." + name,
+      ).mtime.toISOString();
     } catch {
       return "";
     }

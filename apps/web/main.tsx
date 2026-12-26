@@ -1,3 +1,8 @@
+import { Analysis } from "./Analysis.tsx";
+import { Offline, type Options } from "./Offline.tsx";
+import { get, set as store, del } from "idb-keyval";
+if ("serviceWorker" in navigator)
+  void navigator.serviceWorker.register("/sw.js").catch(() => {});
 import { Debt, type Loan } from "./Debt.tsx";
 import { sync, pending, queue, deliver } from "./queue.ts";
 import { Decimal } from "decimal.js";
@@ -6,6 +11,7 @@ import { Ledger, type LedgerData } from "./Ledger.tsx";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 type State = LedgerData & {
+  archive: string[];
   loans: Loan[];
   worth: string;
   health: {
@@ -27,6 +33,7 @@ type State = LedgerData & {
 const money = (v: string) => v.replace(/\B(?=(\d{3})+\.)/g, ",");
 function App() {
   const [hidden, mask] = useState(false);
+  const [offline, options] = useState<Options>();
   const [s, set] = useState<State>(),
     [msg, say] = useState(""),
     [busy, wait] = useState(false),
@@ -35,10 +42,22 @@ function App() {
   async function refresh() {
     const r = await fetch("/api");
     if (!r.ok) throw Error();
-    set(await r.json());
+    const data: State = await r.json();
+    set(data);
+    if (data.owner?.step === 4)
+      await store("choices", {
+        accounts: data.accounts.map(({ name, id }) => ({ name, id })),
+        categories: data.rows
+          .filter((r) => !r.archived)
+          .map(({ name, label }) => ({ name, label })),
+      }).catch(() => {});
+    else await del("choices").catch(() => {});
   }
   useEffect(() => {
-    refresh().catch(() => say("Unable to connect. Reload to retry."));
+    refresh().catch(async () => {
+      say("Unable to connect. Reload to retry.");
+      options(await get("choices"));
+    });
   }, []);
   useEffect(() => {
     if (!s?.owner) return;
@@ -143,8 +162,7 @@ function App() {
               )[action] ?? "",
             );
           } catch {
-            if (action === "expense" || action === "account")
-              ids.current.set(k, id);
+            if (action !== "auth") ids.current.set(k, id);
             say("Connection lost. Retry the same entry to confirm.");
           } finally {
             wait(false);
@@ -209,6 +227,7 @@ function App() {
     "Save annual plan",
   );
   function content() {
+    if (!s && offline) return <Offline choices={offline} />;
     if (!s) return <p>{msg ? "Offline" : "Loading Fin…"}</p>;
     if (!o)
       return (
@@ -322,6 +341,61 @@ function App() {
                 "expense",
                 <>
                   {field("cost", "Amount · MWK")}
+                  <details>
+                    <summary>Add amounts</summary>
+                    <label>
+                      Amounts separated by +
+                      <input placeholder="100 + 25.50" data-sum="true" />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        const f = e.currentTarget.form!;
+                        const parts = f
+                          .querySelector<HTMLInputElement>("[data-sum]")!
+                          .value.split("+")
+                          .map((x) => x.trim());
+                        if (
+                          parts.every((x) => /^\d{1,14}(\.\d{1,2})?$/.test(x))
+                        )
+                          (
+                            f.elements.namedItem("cost") as HTMLInputElement
+                          ).value = Decimal.sum(...parts).toFixed(2);
+                        else say("Use positive amounts separated by +");
+                      }}
+                    >
+                      Use total
+                    </button>
+                  </details>
+                  {[
+                    ...new Set(
+                      s.history
+                        .filter(
+                          (h) =>
+                            h.kind === "expense" &&
+                            s.rows.some(
+                              (r) => !r.archived && r.name === h.tags,
+                            ),
+                        )
+                        .map((h) => h.tags),
+                    ),
+                  ]
+                    .slice(0, 3)
+                    .map((c) => (
+                      <button
+                        type="button"
+                        key={c}
+                        onClick={(e) => {
+                          (
+                            e.currentTarget.form!.elements.namedItem(
+                              "category",
+                            ) as HTMLSelectElement
+                          ).value = c;
+                        }}
+                      >
+                        {c}
+                      </button>
+                    ))}
                   {category}
                   <label>
                     Pay from
@@ -450,6 +524,7 @@ function App() {
             </section>
             <section>
               <h2>Monthly budget</h2>
+              <Analysis s={s} />
               {s.alerts.map((a) => (
                 <p key={a.category} className="red">
                   {a.category} ·{" "}
@@ -489,6 +564,11 @@ function App() {
                   ))}
                 <a href="/report/csv">Transactions CSV</a> ·{" "}
                 <a href="/report/xlsx">Excel workbook</a>
+                {s.archive.map((file) => (
+                  <p key={file}>
+                    <a href={"/archive/" + file}>From {file}</a>
+                  </p>
+                ))}
               </details>
               <div className="figures">
                 {Object.entries({
