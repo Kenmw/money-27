@@ -1,10 +1,19 @@
+import { Items } from "./Items.tsx";
+import type { Item } from "../../packages/domain/items.ts";
 import { Analysis } from "./Analysis.tsx";
 import { Offline, type Options } from "./Offline.tsx";
 import { get, set as store, del } from "idb-keyval";
 if ("serviceWorker" in navigator)
   void navigator.serviceWorker.register("/sw.js").catch(() => {});
 import { Debt, type Loan } from "./Debt.tsx";
-import { sync, pending, queue, deliver } from "./queue.ts";
+import {
+  sync,
+  pending,
+  queue,
+  deliver,
+  resolve,
+  type Pending,
+} from "./queue.ts";
 import { Decimal } from "decimal.js";
 import type { metrics } from "../../packages/domain/budget.ts";
 import { Ledger, type LedgerData } from "./Ledger.tsx";
@@ -39,6 +48,8 @@ type State = LedgerData & {
 };
 const money = (v: string) => v.replace(/\B(?=(\d{3})+\.)/g, ",");
 function App() {
+  const [waiting, list] = useState<Pending[]>([]);
+  const [items, updateItems] = useState<Item[]>([]);
   const [hidden, mask] = useState(false);
   const [offline, options] = useState<Options>();
   const [s, set] = useState<State>(),
@@ -51,6 +62,8 @@ function App() {
     if (!r.ok) throw Error();
     const data: State = await r.json();
     set(data);
+    if (data.owner) list((await pending().catch(() => [])).map(([, v]) => v));
+    else list([]);
     if (data.owner?.step === 4)
       await store("choices", {
         accounts: data.accounts.map(({ name, id }) => ({ name, id })),
@@ -112,7 +125,7 @@ function App() {
           say("");
           try {
             if (action === "expense") {
-              const item = {
+              const item: Pending = {
                 id,
                 body: JSON.stringify({ ...data, action, id }),
                 photo,
@@ -123,7 +136,17 @@ function App() {
               } catch {
                 await queue(item);
                 say("Saved on device · pending sync");
+                updateItems([]);
                 f.reset();
+                return;
+              }
+              if (item.photoFailed) {
+                updateItems([]);
+                f.reset();
+                say(
+                  "Expense posted. Photo upload failed. Review pending uploads.",
+                );
+                await refresh();
                 return;
               }
               if (!response.ok) {
@@ -156,6 +179,7 @@ function App() {
             }
             await refresh();
             ids.current.delete(k);
+            updateItems([]);
             f.reset();
             show("");
             say(
@@ -333,6 +357,54 @@ function App() {
       );
     return (
       <>
+        {waiting.map((item) => (
+          <section key={item.id}>
+            <h2>
+              {item.photoFailed
+                ? "Photo upload failed"
+                : item.previous
+                  ? "Conflicting entry"
+                  : "Pending expense"}
+            </h2>
+            {item.previous != null && (
+              <p>Server · {JSON.stringify(item.previous)}</p>
+            )}
+            <p>Device · {item.body}</p>
+            <button
+              onClick={async () => {
+                await sync();
+                await refresh();
+              }}
+            >
+              Retry
+            </button>
+            {item.previous != null && (
+              <button
+                onClick={async () => {
+                  await resolve(item, true);
+                  await sync();
+                  await refresh();
+                }}
+              >
+                Post device copy separately
+              </button>
+            )}
+            <button
+              onClick={async () => {
+                if (
+                  confirm(
+                    "Remove this local pending copy and any queued photo?",
+                  )
+                ) {
+                  await resolve(item, false);
+                  await refresh();
+                }
+              }}
+            >
+              Discard local copy
+            </button>
+          </section>
+        ))}
         <small>OVERVIEW · MWK</small>
         <h1>
           {new Date(s.end).toLocaleDateString("en-GB", {
@@ -460,6 +532,38 @@ function App() {
                           });
                           if (!r.ok) throw Error();
                           const v = await r.json();
+                          updateItems(v.items);
+                          const duplicate = s.history.find(
+                            (h) =>
+                              h.kind === "expense" &&
+                              h.day === v.date &&
+                              h.original &&
+                              new Decimal(h.original).eq(v.total),
+                          );
+                          if (duplicate)
+                            alert(
+                              "Possible duplicate. Existing " +
+                                duplicate.day +
+                                " " +
+                                duplicate.memo +
+                                " " +
+                                duplicate.original +
+                                " / Suggested " +
+                                v.date +
+                                " " +
+                                v.merchant +
+                                " " +
+                                v.total,
+                            );
+                          if (
+                            v.uncertain ||
+                            (v.items.length && v.difference !== "0.00")
+                          )
+                            alert(
+                              "Review quantities and prices. Total difference: " +
+                                v.difference,
+                            );
+
                           for (const [k, x] of Object.entries({
                             memo: v.merchant,
                             date: v.date,
@@ -483,7 +587,13 @@ function App() {
                     >
                       Process with AI
                     </button>
-                    <label>Suggestions require review.</label>
+                    <Items
+                      items={items}
+                      update={updateItems}
+                      categories={s.rows
+                        .filter((r) => !r.archived)
+                        .map((r) => r.name)}
+                    />
                     <label>
                       Note
                       <input name="memo" />

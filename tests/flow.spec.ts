@@ -133,6 +133,7 @@ test("fresh disposable database through first expense", async ({ request }) => {
   };
   expect((await post({ ...data, cost: "-1" })).status()).toBe(400);
   await Promise.all([post(data), post(data)]);
+  expect((await post({ ...data, cost: "100" })).status()).toBe(409);
   expect((await state()).accounts[0].balance).toBe("458.99");
   const destination = randomUUID();
   async function write(body: object) {
@@ -295,4 +296,17 @@ test("fresh disposable database through first expense", async ({ request }) => {
   expect((await state()).loans[0].outstanding).toBe("30.00");
   await write({ action: "reverse", entry: payment });
   expect((await state()).worth).toBe(previous);
+  const items = JSON.stringify([
+    {
+      name: "fixture",
+      quantity: "2",
+      price: "4",
+      total: "8",
+      category: "Housing",
+    },
+  ]);
+  expect(
+    (await post({ ...data, id: randomUUID(), items, cost: "7" })).status(),
+  ).toBe(400);
+  await write({ items, cost: "8" });
 });

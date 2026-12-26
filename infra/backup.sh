@@ -18,7 +18,12 @@ cleanup(){
   result=$?
   if [[ $paused == true ]]; then docker compose start app || result=1; fi
   if [[ -n $container ]]; then docker stop "$container" >/dev/null || result=1; fi
-  if [[ $result != 0 ]]; then date -Is > "$status.failed"; fi
+  if [[ $result != 0 ]]; then
+    date -Is > "$status.failed"
+    if [[ ${FIN_LOCAL_TEST:-} != 1 && ${FIN_ALERT_EMAIL:-} =~ ^[[:alnum:]_.+%-]+@[[:alnum:].-]+$ ]]; then
+      printf 'To: %s\nSubject: Fin recovery job failed\n\nCheck the recovery service journal on your VM.\n' "$FIN_ALERT_EMAIL" | /usr/sbin/sendmail -t -oi || true
+    fi
+  fi
   exit "$result"
 }
 trap cleanup EXIT

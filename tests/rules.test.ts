@@ -78,3 +78,45 @@ test("vision host is an exact HTTPS origin", () => {
     "https://vision.example.org/v1",
   );
 });
+import { review } from "../packages/domain/items.ts";
+test("reconcile receipt prices independently", () => {
+  const item = {
+    name: "A",
+    category: "Housing",
+    quantity: "2",
+    price: "3",
+    total: "6",
+  };
+  assert.equal(review([item], "7").difference, "1.00");
+  assert.ok(review([{ ...item, quantity: "3" }], "6").uncertain);
+  assert.equal(
+    suggestion(
+      JSON.stringify({
+        merchant: "Test",
+        total: "6",
+        date: "2026-02-01",
+        currency: "MWK",
+        items: [item],
+      }),
+    ).difference,
+    "0.00",
+  );
+});
+import { loanSuggestion } from "../apps/api/vision.ts";
+test("loan extraction validates printed schedule", () => {
+  assert.throws(() => loanSuggestion("{}"));
+  assert.equal(
+    loanSuggestion(
+      JSON.stringify({
+        currency: "MWK",
+        lender: "X",
+        principal: "10",
+        proceeds: "10",
+        terms: "",
+        disbursed: "2026-01-01",
+        schedule: "2027-01-01 11",
+      }),
+    ).principal,
+    "10",
+  );
+});

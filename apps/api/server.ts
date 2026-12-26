@@ -1,3 +1,4 @@
+import { Conflict } from "./ledger.ts";
 import { closeReports } from "./close.ts";
 import { processImage } from "./vision.ts";
 import { upload, receipt } from "./receipts.ts";
@@ -42,7 +43,7 @@ if (process.argv.includes("--recover")) {
 }
 if (!(await owner()) && !fs.existsSync(secret))
   fs.writeFileSync(secret, key() + "\n", { flag: "wx", mode: 0o600 });
-const app = Fastify({ bodyLimit: 8192 });
+const app = Fastify({ bodyLimit: 65536 });
 await app.register(rate, { global: false });
 app.addHook("onRequest", async (req, res) => {
   res
@@ -184,6 +185,14 @@ app.get("/receipt/:entry", async (req, res) => {
     return res.code(404).send({});
   }
 });
+app.post("/receipt/loan", { bodyLimit: 12000000 }, async (req, res) => {
+  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+  try {
+    return await processImage(sql, req.body as Buffer, false, true);
+  } catch {
+    return res.code(422).send({});
+  }
+});
 app.post("/receipt/process", { bodyLimit: 12000000 }, async (req, res) => {
   if (!(await valid(req.headers.cookie))) return res.code(401).send({});
   try {
@@ -210,7 +219,9 @@ app.post("/save", async (req, res) => {
     try {
       if (Object.values(b).some((x) => typeof x !== "string")) throw Error();
       await save(b);
-    } catch {
+    } catch (error) {
+      if (error instanceof Conflict)
+        return res.code(409).send({ previous: error.previous });
       return res.code(400).send({});
     }
   }

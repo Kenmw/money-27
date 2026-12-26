@@ -1,7 +1,15 @@
+import { review } from "../../packages/domain/items.ts";
 import type postgres from "postgres";
 import { Decimal } from "decimal.js";
 import { amount, period, today } from "../../packages/domain/index.ts";
 Decimal.set({ precision: 48 });
+export class Conflict extends Error {
+  constructor(publicInput: unknown) {
+    super("Request conflict");
+    this.previous = publicInput;
+  }
+  previous: unknown;
+}
 export async function post(sql: postgres.Sql, b: Record<string, string>) {
   const { action, id, account, category } = b;
   const day = b.date || today(),
@@ -40,6 +48,29 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
       return;
   }
   await sql.begin(async (t) => {
+    if (
+      ![
+        "expense",
+        "account",
+        "income",
+        "refund",
+        "transfer",
+        "reverse",
+        "repayment",
+      ].includes(action)
+    )
+      throw Error();
+    const payload = t.json(b);
+    const created =
+      await t`insert into request_versions values(${id},${payload}) on conflict do nothing returning id`;
+    if (!created.length) {
+      const [prior] =
+        await t`select payload,payload=${payload}::jsonb identical from request_versions where id=${id}`;
+      if (prior.identical) return;
+      throw new Conflict(prior.payload);
+    }
+    if ((await t`select from journal where id=${id}`).length)
+      throw new Conflict({ id });
     if (action === "reverse") {
       const [orig] =
         await t`select * from journal where id=${b.entry} and reversal is null and kind<>'Opening'`;
@@ -145,7 +176,19 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
         break;
       case "expense": {
         await cash(account, "-" + v);
-        if (b.split) {
+        if (b.items) {
+          const result = review(JSON.parse(b.items), v);
+          if (
+            currency !== "MWK" ||
+            result.uncertain ||
+            result.difference !== "0.00"
+          )
+            throw Error();
+          for (const [index, item] of result.items.entries()) {
+            await spend(item.category, item.total);
+            await t`insert into receipt_lines values(${id},${index},${t.json(item)})`;
+          }
+        } else if (b.split) {
           const other = amount(b.split, true),
             rest = new Decimal(v).minus(other);
           if (rest.lte(0)) throw Error();

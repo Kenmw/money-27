@@ -97,6 +97,57 @@ export function Debt({
         {form(
           "loan",
           <>
+            <label>
+              Optional loan image
+              <input type="file" accept="image/*" data-document="loan" />
+            </label>
+            <button
+              type="button"
+              onClick={async (e) => {
+                const f = e.currentTarget.form!;
+                const file =
+                  f.querySelector<HTMLInputElement>("[data-document]")
+                    ?.files?.[0];
+                if (
+                  !file ||
+                  !confirm(
+                    "Send a resized document image to your AI provider and replace the draft with extracted fields?",
+                  )
+                )
+                  return;
+                try {
+                  const r = await fetch("/receipt/loan", {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/octet-stream",
+                      "X-Fin": "1",
+                    },
+                    body: file,
+                  });
+                  if (!r.ok) throw Error();
+                  const result = await r.json();
+                  for (const name of [
+                    "lender",
+                    "principal",
+                    "proceeds",
+                    "disbursed",
+                    "schedule",
+                    "terms",
+                  ])
+                    (f.elements.namedItem(name) as HTMLInputElement).value =
+                      result[name];
+                  alert(
+                    "Verify all terms and payments against your loan document before saving.",
+                  );
+                } catch {
+                  alert(
+                    "Incomplete terms or unavailable provider. Enter the schedule manually.",
+                  );
+                }
+              }}
+            >
+              Process loan image
+            </button>
             {Object.entries({
               lender: "Lender",
               principal: "Principal",

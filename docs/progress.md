@@ -42,3 +42,6 @@ Closed reports rebuild hourly and on startup. Fresh tests passed for two rebuild
 
 ## Provider settings and repayment splits
 Migrations 009 and 010 add encrypted provider settings and loan payment records. Verified an offline generated-key round trip against trial, denied an unapproved origin and reran the full suite including principal reduction and repayment reversal. No real AI, SFTP or email requests.
+
+## Conflict and document checks
+Migrations 011 and 012 persist request versions and reviewed receipt lines. Identical requests are retryable, changed payloads return 409. Tests passed for exact item reconciliation, rejected mismatches, synthetic loan extraction, and post/reverse. Optional sendmail hook is disabled during local tests.
