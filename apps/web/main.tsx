@@ -1,3 +1,4 @@
+import { Debt, type Loan } from "./Debt.tsx";
 import { sync, pending, queue, deliver } from "./queue.ts";
 import { Decimal } from "decimal.js";
 import type { metrics } from "../../packages/domain/budget.ts";
@@ -5,6 +6,8 @@ import { Ledger, type LedgerData } from "./Ledger.tsx";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 type State = LedgerData & {
+  loans: Loan[];
+  worth: string;
   alerts: { category: string; threshold: number }[];
   stats: ReturnType<typeof metrics>;
   setup?: boolean;
@@ -582,6 +585,7 @@ function App() {
                 </tbody>
               </table>
             </section>
+            <Debt loans={s.loans} worth={s.worth} form={form} />
             <Ledger s={s} form={form} category={category} />
             <section>
               <h2>

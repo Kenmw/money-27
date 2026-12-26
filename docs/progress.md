@@ -27,3 +27,6 @@ Migration 004 deduplicates reached thresholds on dashboard refresh. Privacy, cat
 
 ## M5 increment
 Migration 005, manifest, IndexedDB queue and authenticated private originals. WebKit empty photo initially failed, omitted empty File and verified offline reconnect once. PNG round trip, invalid file and AI rejection tests passed. OpenAI-compatible environment adapter has no live checks. Outstanding cold offline start, conflict UI, calculator, recent categories, HEIC device validation, item-level OCR review and provider management.
+
+## M6 increment
+Migration 006 persists comparisons and outstanding debt. README checks passed including 10% actual/365, withheld fees, rejected invalid dates and saved analysis. Single disbursement and positive repayments only. Terms are free text. Document import and repayment splits remain.

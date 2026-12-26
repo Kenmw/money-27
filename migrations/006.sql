@@ -1,0 +1,1 @@
+create table loans(id uuid primary key,lender text not null,principal numeric(16,2),proceeds numeric(16,2),disbursed date,schedule text,terms text, outstanding numeric(16,2) check(outstanding between 0 and principal),effective numeric,total numeric,cost numeric,withheld numeric);

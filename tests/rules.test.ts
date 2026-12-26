@@ -57,3 +57,15 @@ test("reject malformed AI totals", () => {
     suggestion('{"merchant":"X","date":"2027-01-01","total":"-1"}'),
   );
 });
+import { analyze } from "../packages/domain/debt.ts";
+test("365 day XIRR and withheld costs", () => {
+  assert.equal(
+    analyze("100000", "100000", "2025-01-01", "2026-01-01 110000").effective,
+    "10.0000",
+  );
+  assert.equal(
+    analyze("90", "100", "2025-01-01", "2026-01-01 110").cost,
+    "20.00",
+  );
+  assert.throws(() => analyze("90", "100", "2025-01-01", "2025-01-01 110"));
+});

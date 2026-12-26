@@ -189,4 +189,15 @@ test("fresh disposable database through first expense", async ({ request }) => {
   expect((await upload(Buffer.from("invalid"))).status()).toBe(400);
   expect((await upload(photo)).status()).toBe(200);
   expect(await (await request.get(url)).body()).toEqual(photo);
+  await write({
+    action: "loan",
+    lender: "Test",
+    principal: "100",
+    proceeds: "100",
+    outstanding: "50",
+    terms: "",
+    disbursed: "2025-01-01",
+    schedule: "2026-01-01 110",
+  });
+  expect((await state()).loans[0].effective).toBe("10.0000");
 });

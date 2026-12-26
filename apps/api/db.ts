@@ -1,3 +1,4 @@
+import { analyze } from "../../packages/domain/debt.ts";
 import { allocate } from "./planning.ts";
 import { Decimal } from "decimal.js";
 import { metrics } from "../../packages/domain/budget.ts";
@@ -44,7 +45,13 @@ select ${p.start},m.category,t from movements m left join budgets b on b.start=$
 where m.category is not null and m.attributed>=${p.start} and m.attributed<${p.end} group by m.category,t,b.planned having sum(m.value)>0 and case when coalesce(b.planned,0)=0 then t=0 else t>0 and sum(m.value)*100>=b.planned*t end on conflict do nothing`;
   const alerts =
     await sql`select category,max(threshold) threshold from alerts where start=${p.start} group by category`;
+  const loans = await sql`select * from loans order by effective`;
+  const worth = new Decimal(sum(accounts.map((a) => a.balance)))
+    .minus(sum(loans.map((l) => l.outstanding)))
+    .toFixed(2);
   return {
+    loans,
+    worth,
     alerts,
     stats,
     history,
@@ -62,6 +69,14 @@ export async function save(b: Record<string, string>) {
   const date = today(),
     p = period(date);
   switch (b.action) {
+    case "loan": {
+      const v = analyze(b.proceeds, b.principal, b.disbursed, b.schedule);
+      await sql`insert into loans values(${b.id},${b.lender},${b.principal},${b.proceeds},${b.disbursed},${b.schedule},${b.terms},${amount(b.outstanding)},${v.effective},${v.total},${v.cost},${v.withheld}) on conflict(id) do nothing`;
+      return;
+    }
+    case "outstanding":
+      await sql`update loans set outstanding=${amount(b.outstanding)} where id=${b.loan}`;
+      return;
     case "allocate":
       return allocate(sql, b);
     case "reopen":

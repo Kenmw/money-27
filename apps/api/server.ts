@@ -133,6 +133,8 @@ app.get("/report/:format", async (req, res) => {
               Income: d.income,
               Accounts: d.accounts,
               Goals: d.goals,
+              Loans: d.loans,
+              NetWorth: [{ MWK: d.worth }],
               Activity: activity,
             }),
           ),
