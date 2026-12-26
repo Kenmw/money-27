@@ -1,0 +1,9 @@
+[Unit]
+Description=Fin recovery job %i
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/fin
+EnvironmentFile=/etc/fin/backup.env
+ExecStart=/bin/bash /opt/fin/infra/backup.sh %i
+TimeoutStartSec=4h

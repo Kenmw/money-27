@@ -41,3 +41,19 @@ Set DOMAIN to the bare DNS name. Use hex for the database password. If changing 
 - **Troubleshooting** — Inspect `sudo docker compose logs --tail=80 app db proxy` privately. For 403 check exact origin and HTTPS. For 429 wait one minute. For 502 check database health, directory ownership and migrations. Changing .env alone cannot rotate an initialized database password. For certificate failures verify DNS and direct TCP 443 reachability.
 
 See [roadmap](docs/ROADMAP.md) and [progress](docs/progress.md). Proposed later defaults include recurring confirmation, a three-day closing grace period and separating principal from interest and charges.
+
+## Optional recovery jobs
+Use a trusted root-owned checkout at /opt/fin and the default data root. Install Restic 0.18 or compatible, OpenSSH client, GNU utilities, Docker Compose and systemd. On a separate VM create a dedicated SFTP identity with access only to a private repository. Configure a root SSH host alias with IdentityFile, BatchMode yes, IdentitiesOnly yes, StrictHostKeyChecking yes and a dedicated UserKnownHostsFile. Verify the server key fingerprint independently before pinning it. Never accept a changed key automatically.
+
+Create /etc/fin/backup.env mode 0600 with RESTIC_REPOSITORY=sftp:fin-backup:/repository and RESTIC_PASSWORD_FILE=/etc/fin/restic-password. Generate an independent high-entropy password, protect the file with mode 0600 and escrow a copy separately from the VM and snapshots. Escrow .env, SSH recovery instructions and domain settings separately. Do not enable FIN_LOCAL_TEST on a VM. Load both variables in a root shell. Only for an empty new dedicated repository run `restic init`. Check `restic snapshots` before enabling jobs.
+```sh
+sudo install -m 644 infra/fin-*.timer infra/fin-recovery@.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start fin-recovery@backup.service
+sudo systemctl start fin-recovery@verify.service
+sudo systemctl enable --now fin-backup.timer fin-verify.timer
+sudo systemctl list-timers fin-*
+```
+Backups stop the application during dump, file hashing and upload. Plan downtime on Mondays at 03:00 Blantyre. The job restarts the app, retains eight weekly and twelve monthly snapshots, then checks repository integrity. Staging contains plaintext, so encrypt local disks. On the first day of each month at 05:00 the verifier restores under a fresh private tmp directory and compares checksums, migrations and balances in an isolated temporary PostgreSQL 17 container. Provide enough free disk and RAM for a complete restore. Failed drills may leave private temporary files. Investigate service logs, disk usage and application availability after any interruption. Alerts are local only.
+
+For disaster recovery use `restic restore SNAPSHOT_ID --target /new/private/recovery --verify` on a separate host. Verify backups/staging/checksums from the restored directory, then use the earlier recovery procedure with backups/staging/fin.dump. Restore receipts, reports and loans with ownership for UID 10001. Do not enable live traffic during a drill.

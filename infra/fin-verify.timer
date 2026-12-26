@@ -1,0 +1,8 @@
+[Unit]
+Description=Fin verify
+[Timer]
+OnCalendar=*-*-01 05:00:00 Africa/Blantyre
+Unit=fin-recovery@verify.service
+Persistent=true
+[Install]
+WantedBy=timers.target

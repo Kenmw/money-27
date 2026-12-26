@@ -8,6 +8,14 @@ import { createRoot } from "react-dom/client";
 type State = LedgerData & {
   loans: Loan[];
   worth: string;
+  health: {
+    usage: number;
+    success: string;
+    verified: string;
+    failed: string;
+    warning: string;
+  };
+  vision: boolean;
   alerts: { category: string; threshold: number }[];
   stats: ReturnType<typeof metrics>;
   setup?: boolean;
@@ -595,7 +603,18 @@ function App() {
                 Edit FY {s.year}
               </button>
               {panel === "plan" && plan}
-              <p>Pending services · AI, email and backups</p>
+              <h2>Recovery</h2>
+              <p className="red">{s.health.warning}</p>
+              <p>
+                Disk {s.health.usage}% used · Last backup{" "}
+                {s.health.success || "pending"} · Restore verified{" "}
+                {s.health.verified || "pending"}
+              </p>
+              <p>
+                Last failure {s.health.failed || "none recorded"} · Weekly
+                schedule when enabled · Monday 03:00
+              </p>
+              <p>AI {s.vision ? "configured" : "pending"} · Email pending</p>
               {o.preferences.length > 0 && (
                 <p>Reminders · {o.preferences.join(", ")}</p>
               )}

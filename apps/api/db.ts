@@ -1,3 +1,4 @@
+import { health } from "./health.ts";
 import { analyze } from "../../packages/domain/debt.ts";
 import { allocate } from "./planning.ts";
 import { Decimal } from "decimal.js";
@@ -52,6 +53,13 @@ where m.category is not null and m.attributed>=${p.start} and m.attributed<${p.e
   return {
     loans,
     worth,
+    health: health(),
+    vision: !!(
+      process.env.VISION_URL &&
+      process.env.VISION_HOST &&
+      process.env.VISION_KEY &&
+      process.env.VISION_MODEL
+    ),
     alerts,
     stats,
     history,

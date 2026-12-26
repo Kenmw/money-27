@@ -30,3 +30,6 @@ Migration 005, manifest, IndexedDB queue and authenticated private originals. We
 
 ## M6 increment
 Migration 006 persists comparisons and outstanding debt. README checks passed including 10% actual/365, withheld fees, rejected invalid dates and saved analysis. Single disbursement and positive repayments only. Terms are free text. Document import and repayment splits remain.
+
+## M7 increment
+Added optional systemd timers, Restic backup, isolated restore and dashboard status. Local encrypted Restic 0.18 drill using t12382 and matching synthetic PNG passed after switching to relative snapshot paths. Compared checksums, migration names and balances in network-isolated PostgreSQL. Checked both systemd calendars, shell syntax and Compose config. No live SFTP, timer installation, production pause/resume or email test.
