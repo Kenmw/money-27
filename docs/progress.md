@@ -21,3 +21,6 @@ Migration 002 reconciled trial to 459.99 and 40.11. README checks passed includi
 
 ## M3 increment
 Migration 003, budget.ts and planning.ts passed README checks and both browser sizes. Annual category allocations distribute into adjustable quarters and months. One-hour audited reopening and 3-day locks tested. Outstanding: subcategory limits, full budget version browsing, parent excess display and rebuilding reports.
+
+## M4 increment
+Migration 004 deduplicates reached thresholds on dashboard refresh. Privacy, category progress and current-period CSV/XLSX download implemented. README checks passed with spreadsheet escaping and HTTP downloads. Remaining period navigation, additional charts, drilldowns and scheduled close reports.

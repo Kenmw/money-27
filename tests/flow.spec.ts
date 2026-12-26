@@ -160,4 +160,7 @@ test("fresh disposable database through first expense", async ({ request }) => {
     reason: "test correction",
   });
   await write({ date: "2001-01-05" });
+  expect((await state()).alerts.length).toBeGreaterThan(0);
+  for (const fmt of ["csv", "xlsx"])
+    expect((await request.get(origin + "/report/" + fmt)).status()).toBe(200);
 });

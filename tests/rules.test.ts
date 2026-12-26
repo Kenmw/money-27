@@ -41,3 +41,13 @@ test("weighted flexible weeks and cash reserve", () => {
     "30.00",
   );
 });
+import { csv, workbook } from "../packages/domain/export.ts";
+import { unzipSync, strFromU8 } from "fflate";
+test("safe spreadsheet strings", () => {
+  const rows = [{ name: "=SUM(1)&" }];
+  assert.ok(csv(rows).includes("'="));
+  assert.match(
+    strFromU8(unzipSync(workbook({ rows }))["xl/worksheets/report.xml"]),
+    /SUM\(1\)&amp;/,
+  );
+});

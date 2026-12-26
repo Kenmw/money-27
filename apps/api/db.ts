@@ -39,7 +39,13 @@ export async function dashboard() {
     sum(income.map((i) => i.received)),
     sum(goals.map((g) => g.net)),
   );
+  await sql`insert into alerts(start,category,threshold)
+select ${p.start},m.category,t from movements m left join budgets b on b.start=${p.start} and b.category=m.category cross join unnest(array[0,75,90,100]) t
+where m.category is not null and m.attributed>=${p.start} and m.attributed<${p.end} group by m.category,t,b.planned having sum(m.value)>0 and case when coalesce(b.planned,0)=0 then t=0 else t>0 and sum(m.value)*100>=b.planned*t end on conflict do nothing`;
+  const alerts =
+    await sql`select category,max(threshold) threshold from alerts where start=${p.start} group by category`;
   return {
+    alerts,
     stats,
     history,
     cards,

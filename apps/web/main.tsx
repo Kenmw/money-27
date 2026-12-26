@@ -1,8 +1,10 @@
+import { Decimal } from "decimal.js";
 import type { metrics } from "../../packages/domain/budget.ts";
 import { Ledger, type LedgerData } from "./Ledger.tsx";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 type State = LedgerData & {
+  alerts: { category: string; threshold: number }[];
   stats: ReturnType<typeof metrics>;
   setup?: boolean;
   owner?: { step: number; annual: string; fy: number; preferences: string[] };
@@ -19,6 +21,7 @@ type State = LedgerData & {
 };
 const money = (v: string) => v.replace(/\B(?=(\d{3})+\.)/g, ",");
 function App() {
+  const [hidden, mask] = useState(false);
   const [s, set] = useState<State>(),
     [msg, say] = useState(""),
     [busy, wait] = useState(false),
@@ -321,6 +324,46 @@ function App() {
             </section>
             <section>
               <h2>Monthly budget</h2>
+              {s.alerts.map((a) => (
+                <p key={a.category} className="red">
+                  {a.category} ·{" "}
+                  {a.threshold
+                    ? a.threshold + "% reached"
+                    : "Unbudgeted spending"}
+                </p>
+              ))}
+              <details>
+                <summary>Category usage & reports</summary>
+                {s.rows
+                  .filter((r) => r.planned || new Decimal(r.actual).gt(0))
+                  .map((r) => (
+                    <p key={r.name}>
+                      {r.name} · {r.actual} of {r.planned || "0"}{" "}
+                      {r.remaining.startsWith("-") &&
+                        " · Over by " + r.remaining.slice(1)}
+                      <br />
+                      <progress
+                        aria-label={r.name}
+                        max="100"
+                        value={
+                          new Decimal(r.planned || 0).gt(0)
+                            ? Decimal.max(
+                                0,
+                                Decimal.min(
+                                  100,
+                                  new Decimal(r.actual)
+                                    .times(100)
+                                    .div(r.planned!),
+                                ),
+                              ).toString()
+                            : 0
+                        }
+                      />
+                    </p>
+                  ))}
+                <a href="/report/csv">Transactions CSV</a> ·{" "}
+                <a href="/report/xlsx">Excel workbook</a>
+              </details>
               <div className="figures">
                 {Object.entries({
                   Today: s.stats.daily,
@@ -450,11 +493,20 @@ function App() {
     <>
       <header>
         <b>◩ Fin</b>
+        {o && (
+          <button onClick={() => mask(!hidden)}>
+            {hidden ? "Show" : "Hide"} figures
+          </button>
+        )}
         {o && form("logout", null, "Sign out")}
       </header>
       <main>
         <output role="status">{busy ? "Saving…" : msg}</output>
-        {content()}
+        {hidden && o ? (
+          <section>Financial information hidden</section>
+        ) : (
+          content()
+        )}
       </main>
     </>
   );

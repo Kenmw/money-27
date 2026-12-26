@@ -1,3 +1,4 @@
+import { csv, workbook } from "../../packages/domain/export.ts";
 import Fastify from "fastify";
 import rate from "@fastify/rate-limit";
 import files from "@fastify/static";
@@ -104,6 +105,34 @@ app.post(
     return {};
   },
 );
+app.get("/report/:format", async (req, res) => {
+  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+  const format = (req.params as { format: string }).format;
+  if (!["xlsx", "csv"].includes(format)) return res.code(404).send({});
+  const d = await dashboard();
+  res.header(
+    "Content-Disposition",
+    "attachment; filename=Fin-" + d.start + "." + format,
+  );
+  const activity = d.history.filter((h) => h.day >= d.start && h.day < d.end);
+  return format === "csv"
+    ? res.type("text/csv").send(csv(activity))
+    : res
+        .type(
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        .send(
+          Buffer.from(
+            workbook({
+              Budget: d.rows,
+              Income: d.income,
+              Accounts: d.accounts,
+              Goals: d.goals,
+              Activity: activity,
+            }),
+          ),
+        );
+});
 app.post("/save", async (req, res) => {
   if (!(await valid(req.headers.cookie))) return res.code(401).send({});
   const b = req.body as Record<string, string>;
@@ -120,4 +149,7 @@ app.post("/save", async (req, res) => {
   }
   return {};
 });
-await app.listen({ host: process.env.HOST ?? "127.0.0.1", port: 3000 });
+await app.listen({
+  host: process.env.HOST ?? "127.0.0.1",
+  port: Number(new URL(origin).port || 3000),
+});
