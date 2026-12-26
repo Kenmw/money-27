@@ -73,6 +73,12 @@ from months order by start desc`;
   return {
     recurring:
       await sql`select *,exists(select from confirmations c where c.template=r.id and c.start=${p.start}) confirmed from recurring r where active order by memo`,
+    allocations:
+      await sql`with current_plan as (select distinct on(category) * from allocations where fy=${p.year} order by category,id desc)
+select a.category,a.amount,a.quarters,q.n,coalesce(sum(b.planned),0) assigned,(a.quarters->>(q.n-1))::numeric-coalesce(sum(b.planned),0) room
+from current_plan a cross join generate_series(1,4) q(n)
+left join budgets b on b.category=a.category and extract(year from b.start+interval '1 month')=a.fy and extract(quarter from b.start+interval '1 month')=q.n
+group by a.category,a.amount,a.quarters,q.n order by a.category,q.n`,
     archive: readdirSync(process.env.FIN_ROOT + "/reports")
       .filter((f) => /^\d{4}-\d{2}-25\.(xlsx|csv)$/.test(f))
       .sort()
@@ -126,9 +132,13 @@ export async function save(b: Record<string, string>) {
     case "reopen":
       await sql`insert into reopenings(start,reason) values(${period(b.date).start},${b.reason})`;
       return;
-    case "budget":
-      await sql`insert into budgets values(${b.category},${p.start},${amount(b.planned)},${b.fixed === "on"},true) on conflict(category,start) do update set planned=excluded.planned,fixed=excluded.fixed,override_limit=true`;
+    case "budget": {
+      const effective = b.month ? period(b.month + "-01").start : p.start;
+      if (effective < p.start || !/^\d{4}-\d{2}-25$/.test(effective))
+        throw Error();
+      await sql`insert into budgets values(${b.category},${effective},${amount(b.planned)},${b.fixed === "on"},true) on conflict(category,start) do update set planned=excluded.planned,fixed=excluded.fixed,override_limit=true`;
       return;
+    }
     case "plan":
       await sql`update owner set annual=${amount(b.annual)},fy=${p.year},step=greatest(step,3)`;
       return;

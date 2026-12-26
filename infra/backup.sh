@@ -30,7 +30,7 @@ trap cleanup EXIT
 case "${1:-}" in
 backup)
   if [[ ${FIN_LOCAL_TEST:-} == 1 ]];then
-    db=(docker exec fin-test)
+    db=(docker exec "${TEST_CONTAINER:-fin-test}")
     user=postgres
     database=${TEST_DATABASE:?}
   else

@@ -31,3 +31,10 @@ jobs:
           npm start &
           curl --retry 10 --retry-connrefused --fail "$ORIGIN/api"
           npx playwright test
+      - name: Isolated recovery drill
+        env:
+          TEST_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y restic
+          bash tests/recovery.sh

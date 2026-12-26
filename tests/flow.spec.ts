@@ -185,6 +185,7 @@ test("fresh disposable database through first expense", async ({ request }) => {
   await write({ action: "reverse", entry });
   expect((await state()).accounts[1].balance).toBe("467.99");
   await write({ action: "allocate", total: "2400" });
+  expect((await state()).allocations.length).toBe(4);
   expect((await state()).rows[0].planned).toBe("100.00");
   expect(
     (await post({ ...data, id: randomUUID(), date: "2001-01-05" })).status(),

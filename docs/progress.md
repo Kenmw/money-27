@@ -45,3 +45,17 @@ Migrations 009 and 010 add encrypted provider settings and loan payment records.
 
 ## Conflict and document checks
 Migrations 011 and 012 persist request versions and reviewed receipt lines. Identical requests are retryable, changed payloads return 409. Tests passed for exact item reconciliation, rejected mismatches, synthetic loan extraction, and post/reverse. Optional sendmail hook is disabled during local tests.
+
+## Current handoff • all seven milestones have working increments
+This section supersedes earlier continuation notes. Release acceptance remains open. Source is on local work. No deployment, email, provider calls or push.
+
+- M1–M3. Owner setup, cash and non-cash ledger, goals, income, annual distribution, quarterly headroom, current and future month overrides, locks and metrics. Trial upgraded through all 12 migrations and retained MWK 459.99 / 40.11. Local fin_dev is empty and ready for setup.
+- M4–M5. React modules Budget, Quick, Analysis, Ledger, Offline and Items. Category progress and shares, historical activities, income comparisons, projection, archive rebuild, retry conflicts and private uploads. Header privacy hides all financial content. The calculator supports addition. Request version conflicts cover new immutable entries. The queue is local to a device and relies on authenticated delivery.
+- M6–M7. Loan comparisons, AI image drafts, debt history and split payments. Scheduled recovery and optional host failure notification. Loan terms remain free text. No automated import of PDFs. No external systems were tested live.
+
+Final local checks used sh infra/install.sh, npm run lint, npm run check, npm test (9 passed), npm run build, npx playwright test (one combined PostgreSQL, Chromium and WebKit scenario passed), docker compose config -q with placeholders, systemd-analyze calendar for both timers, bash -n infra/backup.sh, bash -n tests/recovery.sh and bash tests/recovery.sh. Local Restic drill verified the dump, balance/migration state, PNG, CSV and XLSX on restored PostgreSQL. Screenshots are ignored under test-results. Recheck hosted Actions and standard Docker build after dependency additions. Only the early M1 image was exercised with a cached offline build.
+
+### Continue here
+1. Start with isolated Ubuntu staging acceptance under README. Confirm final Docker image, bind permissions, TLS cookies, rate limits behind Caddy, installer reruns, complete restore and SFTP key pinning. Never deploy production without approval.
+2. Extend regression coverage for conflict resolution UI, concurrent photo upload, session expiry and recovery. Test real iPhone Safari and HEIC codec support, iOS storage eviction, provider prompts and notification failures with authorized test services. No live credentials are required for manual use.
+3. Remaining product refinements include fully editable inline budget tables and category drilldowns, report version snapshots for every prior edit, configurable close grace and repayment defaults, guided service configuration in the wizard, side-by-side document duplicate review and structured loan fee fields. Review offline data privacy, long-ledger pagination and hourly archive generation cost before release.

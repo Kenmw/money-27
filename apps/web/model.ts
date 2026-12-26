@@ -1,0 +1,46 @@
+import type { ReactNode } from "react";
+import type { LedgerData, Form } from "./Ledger.tsx";
+import type { Loan } from "./Debt.tsx";
+import type { metrics } from "../../packages/domain/budget.ts";
+export type State = LedgerData & {
+  allocations: {
+    category: string;
+    amount: string;
+    quarters: string[];
+    n: number;
+    assigned: string;
+    room: string;
+  }[];
+  archive: string[];
+  loans: Loan[];
+  worth: string;
+  health: {
+    usage: number;
+    success: string;
+    verified: string;
+    failed: string;
+    warning: string;
+  };
+  vision: boolean;
+  provider?: {
+    name: string;
+    model: string;
+    endpoint: string;
+    requests: number;
+  };
+  allowedHost?: string;
+  alerts: { category: string; threshold: number }[];
+  stats: ReturnType<typeof metrics>;
+  setup?: boolean;
+  owner?: { step: number; annual: string; fy: number; preferences: string[] };
+  date: string;
+  end: string;
+  year: string;
+};
+export const money = (v: string) => v.replace(/\B(?=(\d{3})+\.)/g, ",");
+export type Editor = {
+  s: State;
+  form: Form;
+  field: (name: string, label: string, value?: string) => ReactNode;
+  category: ReactNode;
+};
