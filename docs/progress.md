@@ -18,3 +18,6 @@ Next implementation is M2 migration 002. Backfill immutable opening and expense 
 
 ## M2 increment
 Migration 002 reconciled trial to 459.99 and 40.11. README checks passed including both layouts and ledger integration in tests/flow.spec.ts. Linked payment options use underlying accounts. Remaining work includes recurring confirmations, income source reuse, category hierarchy and lifecycle, refund attribution, stronger goal constraints and historical net worth.
+
+## M3 increment
+Migration 003, budget.ts and planning.ts passed README checks and both browser sizes. Annual category allocations distribute into adjustable quarters and months. One-hour audited reopening and 3-day locks tested. Outstanding: subcategory limits, full budget version browsing, parent excess display and rebuilding reports.

@@ -173,3 +173,4 @@ output:not(:empty) {
   }
 }
 summary{cursor:pointer;font-weight:600;padding:12px 0}details{border-bottom:1px solid #abbaca55;margin-bottom:12px}details form{padding-bottom:14px}
+.figures{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.figures div{background:#edf5fa;padding:12px;border-radius:10px;font-size:14px}.figures strong{display:block;font-size:19px}

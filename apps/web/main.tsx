@@ -1,7 +1,9 @@
+import type { metrics } from "../../packages/domain/budget.ts";
 import { Ledger, type LedgerData } from "./Ledger.tsx";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 type State = LedgerData & {
+  stats: ReturnType<typeof metrics>;
   setup?: boolean;
   owner?: { step: number; annual: string; fy: number; preferences: string[] };
   date: string;
@@ -319,6 +321,73 @@ function App() {
             </section>
             <section>
               <h2>Monthly budget</h2>
+              <div className="figures">
+                {Object.entries({
+                  Today: s.stats.daily,
+                  Expenses: s.stats.spent,
+                  Remaining: s.stats.left,
+                  "Savings rate": s.stats.rate,
+                }).map(([k, v]) => (
+                  <div key={k}>
+                    {k}
+                    <strong>{v}</strong>
+                  </div>
+                ))}
+              </div>
+              <details>
+                <summary>How much can I spend?</summary>Daily spending uses the
+                lesser of remaining flexible funds after goal contributions and
+                non-savings cash after reserving {s.stats.reserve} for fixed
+                bills. Negative amounts count as zero. Divide by {s.stats.days}{" "}
+                days including today. Savings rate uses net contributions
+                divided by confirmed income.
+                {s.stats.weeks.map((w) => (
+                  <p key={w.start}>
+                    From {w.start} · {w.days} days · {w.limit}
+                  </p>
+                ))}
+              </details>
+              <details>
+                <summary>Allocate an annual category budget</summary>Blank
+                quarters use equal shares. Existing monthly overrides stay in
+                place.
+                {form(
+                  "allocate",
+                  <>
+                    {category}
+                    {field("total", "Annual category amount")}
+                    {[0, 1, 2, 3].map((i) => (
+                      <label key={i}>
+                        Q{i + 1}
+                        <input name={"q" + i} />
+                      </label>
+                    ))}
+                    <label>
+                      <input type="checkbox" name="fixed" />
+                      Fixed obligation
+                    </label>
+                  </>,
+                  "Apply to current and future months",
+                )}
+              </details>
+              <details>
+                <summary>Reopen a locked month</summary>Locks apply three days
+                after close. Access lasts one hour.
+                {form(
+                  "reopen",
+                  <>
+                    <label>
+                      Purchase date
+                      <input required type="date" name="date" />
+                    </label>
+                    <label>
+                      Reason
+                      <input required name="reason" />
+                    </label>
+                  </>,
+                  "Reopen for corrections",
+                )}
+              </details>
               <p>25th – 24th · All figures in MWK</p>
               <button onClick={() => show(panel === "budget" ? "" : "budget")}>
                 Set monthly limit
@@ -329,6 +398,10 @@ function App() {
                   <>
                     {category}
                     {field("planned", "Monthly limit")}
+                    <label>
+                      <input type="checkbox" name="fixed" />
+                      Fixed obligation
+                    </label>
                   </>,
                   "Save budget",
                 )}

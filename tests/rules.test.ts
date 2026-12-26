@@ -15,3 +15,29 @@ test("exact decimal inputs", () => {
   for (const x of ["0", "-1", "NaN", "1.001", "1e2"])
     assert.throws(() => amount(x, true));
 });
+import { metrics, weeks, distribute } from "../packages/domain/budget.ts";
+test("weighted flexible weeks and cash reserve", () => {
+  assert.deepEqual(distribute("1200000", [7, 3, 20]), [
+    "280000.00",
+    "120000.00",
+    "800000.00",
+  ]);
+  assert.deepEqual(distribute("1", [1, 1, 1]), ["0.33", "0.33", "0.34"]);
+  assert.equal(
+    weeks("2028-02-29", "290").reduce((n, w) => n + w.days, 0),
+    29,
+  );
+  assert.equal(
+    metrics(
+      "2027-01-24",
+      [
+        { fixed: false, actual: "0", planned: "50" },
+        { fixed: true, actual: "5", planned: "15" },
+      ],
+      "40",
+      "0",
+      "0",
+    ).daily,
+    "30.00",
+  );
+});
