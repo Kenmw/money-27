@@ -167,10 +167,12 @@ export function totals(s: State) {
     s.accounts.filter((a) => a.kind !== "Savings").map((a) => a.balance),
   );
   const flexible = rows.filter((r) => !r.fixed);
-  const flex = sum(flexible.map((r) => r.planned || 0))
-    .minus(sum(flexible.map((r) => r.actual)))
-    .minus(saved);
-  const used = spent.plus(saved);
+  const flex = s.stats.flex
+    ? new D(s.stats.flex)
+    : sum(flexible.map((r) => r.planned || 0))
+        .minus(sum(flexible.map((r) => r.actual)))
+        .minus(saved);
+  const used = s.stats.flex ? spent : spent.plus(saved);
   return { planned, saved, spent, left, received, expected, cash, flex, used };
 }
 export function series(s: State, flexible: boolean) {

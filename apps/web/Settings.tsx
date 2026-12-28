@@ -87,10 +87,12 @@ export function Welcome({
                   <input
                     type="password"
                     name="password"
-                    minLength={12}
+                    minLength={s.setup ? 15 : undefined}
                     maxLength={256}
                     required
-                    placeholder="At least 12 characters"
+                    placeholder={
+                      s.setup ? "Use 15 or more characters" : undefined
+                    }
                     autoComplete={s.setup ? "new-password" : "current-password"}
                   />
                 </label>

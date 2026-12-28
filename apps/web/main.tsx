@@ -56,7 +56,9 @@ function themePreference() {
   }
 }
 
+import { useMobileHome } from "./Overview.tsx";
 function App() {
+  const phone = useMobileHome();
   const [live, update] = useState<State>();
   const [cache, keep] = useState<Options>();
   const [draft, edit] = useState<Draft>();
@@ -509,7 +511,25 @@ function App() {
     const openPeriod = () => pick(true);
     const views: Record<string, ReactNode> = {
       overview: <Overview s={s} prior={prior} closed={closed} />,
-      budget: <Budget {...props} closed={closed} current={live} />,
+      budget: (
+        <Budget
+          {...props}
+          closed={closed}
+          current={live}
+          expense={(category, title, cost, planItem) => {
+            if (dirty(draft) && !confirm("Replace your unfinished expense?"))
+              return;
+            edit({
+              ...newDraft(choices(live)),
+              category,
+              memo: title,
+              cost,
+              planItem,
+            });
+            go("expense");
+          }}
+        />
+      ),
       activity: <Ledger s={s} current={live} form={form} route={route} />,
       goals: <Goals {...props} closed={closed} />,
       income: <Income {...props} closed={closed} />,
@@ -583,7 +603,7 @@ function App() {
         {closed && (
           <section className="live-summary">
             <h2>Current month · {monthName(live.end)}</h2>
-            <IncomeCard s={live} />
+            {!(active === "overview" && phone) && <IncomeCard s={live} />}
             <div className="card">
               <h2>Current category limits</h2>
               {live.rows

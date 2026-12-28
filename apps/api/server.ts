@@ -1,3 +1,4 @@
+import { rollForward } from "./worksheet.ts";
 import { StalePlan } from "./planning.ts";
 import { Conflict } from "./ledger.ts";
 import { closeReports } from "./close.ts";
@@ -32,8 +33,8 @@ for (const dir of [
 const owner = async () => (await sql`select password from owner`)[0];
 if (process.argv.includes("--recover")) {
   const password = fs.readFileSync(0, "utf8").trimEnd();
-  if (password.length < 12 || password.length > 256 || !(await owner()))
-    throw Error("Owner and 12+ characters required");
+  if (password.length < 15 || password.length > 256 || !(await owner()))
+    throw Error("Owner and 15+ characters required");
   const hash = await argon.hash(password, { type: argon.argon2id });
   await sql.begin(async (tx) => {
     await tx`update owner set password=${hash}`;
@@ -44,7 +45,12 @@ if (process.argv.includes("--recover")) {
 }
 if (!(await owner()) && !fs.existsSync(secret))
   fs.writeFileSync(secret, key() + "\n", { flag: "wx", mode: 0o600 });
-const app = Fastify({ bodyLimit: 65536 });
+const app = Fastify({
+  bodyLimit: 65536,
+  requestTimeout: 30000,
+  trustProxy:
+    process.env.TRUST_PROXY === "true" ? (_addr, hop) => hop === 0 : false,
+});
 await app.register(rate, { global: false });
 app.addHook("onRequest", async (req, res) => {
   res
@@ -53,6 +59,8 @@ app.addHook("onRequest", async (req, res) => {
       "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     )
     .header("Cache-Control", "no-store")
+    .header("Referrer-Policy", "no-referrer")
+    .header("X-Frame-Options", "DENY")
     .header("X-Content-Type-Options", "nosniff");
   if (
     req.method === "POST" &&
@@ -64,6 +72,8 @@ app.addHook("onRequest", async (req, res) => {
           : "application/json"))
   )
     return res.code(403).send({});
+  if (req.url.startsWith("/receipt/") && !(await valid(req.headers.cookie)))
+    return res.code(401).send({});
 });
 await app.register(files, { root: path.resolve("apps/web/dist") });
 const token = (cookie = "") =>
@@ -84,11 +94,11 @@ app.post(
   "/auth",
   { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
   async (req, res) => {
-    const { password, code } = req.body as Record<string, string>;
+    const { password, code } = (req.body ?? {}) as Record<string, string>;
     const found = await owner();
     if (
       typeof password !== "string" ||
-      password.length < 12 ||
+      password.length < (found ? 12 : 15) ||
       password.length > 256 ||
       (found
         ? code !== undefined || !(await argon.verify(found.password, password))
@@ -190,19 +200,26 @@ app.addContentTypeParser(
   { parseAs: "buffer", bodyLimit: 12000000 },
   (_req, data, done) => done(null, data),
 );
-app.post("/receipt/:entry", { bodyLimit: 12000000 }, async (req, res) => {
-  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
-  try {
-    return (await upload(
-      (req.params as { entry: string }).entry,
-      req.body as Buffer,
-    ))
-      ? {}
-      : res.code(409).send({});
-  } catch {
-    return res.code(400).send({});
-  }
-});
+app.post(
+  "/receipt/:entry",
+  {
+    bodyLimit: 12000000,
+    config: { rateLimit: { max: 24, timeWindow: "1 minute" } },
+  },
+  async (req, res) => {
+    if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+    try {
+      return (await upload(
+        (req.params as { entry: string }).entry,
+        req.body as Buffer,
+      ))
+        ? {}
+        : res.code(409).send({});
+    } catch {
+      return res.code(400).send({});
+    }
+  },
+);
 app.get("/receipt/:entry", async (req, res) => {
   if (!(await valid(req.headers.cookie))) return res.code(401).send({});
   try {
@@ -217,22 +234,36 @@ app.get("/receipt/:entry", async (req, res) => {
     return res.code(404).send({});
   }
 });
-app.post("/receipt/loan", { bodyLimit: 12000000 }, async (req, res) => {
-  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
-  try {
-    return await processImage(sql, req.body as Buffer, false, true);
-  } catch {
-    return res.code(422).send({});
-  }
-});
-app.post("/receipt/process", { bodyLimit: 12000000 }, async (req, res) => {
-  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
-  try {
-    return await processImage(sql, req.body as Buffer);
-  } catch {
-    return res.code(422).send({});
-  }
-});
+app.post(
+  "/receipt/loan",
+  {
+    bodyLimit: 12000000,
+    config: { rateLimit: { max: 6, timeWindow: "1 minute" } },
+  },
+  async (req, res) => {
+    if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+    try {
+      return await processImage(sql, req.body as Buffer, false, true);
+    } catch {
+      return res.code(422).send({});
+    }
+  },
+);
+app.post(
+  "/receipt/process",
+  {
+    bodyLimit: 12000000,
+    config: { rateLimit: { max: 6, timeWindow: "1 minute" } },
+  },
+  async (req, res) => {
+    if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+    try {
+      return await processImage(sql, req.body as Buffer);
+    } catch {
+      return res.code(422).send({});
+    }
+  },
+);
 app.post("/test-provider", async (req, res) => {
   if (!(await valid(req.headers.cookie))) return res.code(401).send({});
   try {
@@ -244,6 +275,8 @@ app.post("/test-provider", async (req, res) => {
 app.post("/save", async (req, res) => {
   if (!(await valid(req.headers.cookie))) return res.code(401).send({});
   const b = req.body as Record<string, string>;
+  if (!b || Array.isArray(b) || typeof b.action !== "string")
+    return res.code(400).send({});
   if (b.action === "logout") {
     await sql`delete from sessions where token=${token(req.headers.cookie)}`;
     res.header("Set-Cookie", cookie("") + "; Max-Age=0");
@@ -268,6 +301,7 @@ await app.listen({
 
 async function tick() {
   try {
+    await rollForward(sql);
     await closeReports();
   } catch {
     console.error("Monthly report generation failed");

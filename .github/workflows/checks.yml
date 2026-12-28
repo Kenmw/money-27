@@ -32,6 +32,16 @@ jobs:
           npm start &
           curl --retry 10 --retry-connrefused --fail "$ORIGIN/api"
           npx playwright test
+      - name: Restricted-role release checks
+        run: |
+          docker exec ${{ job.services.postgres.id }} createdb -U postgres finrc
+          export FIN_ROOT=$(mktemp -d /tmp/fin-rc-XXXXXXXX) ORIGIN=http://127.0.0.1:3011
+          export FIN_APP_PASSWORD=$(openssl rand -hex 32)
+          sh infra/install.sh
+          DATABASE_URL=postgres://postgres@127.0.0.1:5438/finrc node apps/api/migrate.ts
+          DATABASE_URL="postgres://fin_app:$FIN_APP_PASSWORD@127.0.0.1:5438/finrc" node apps/api/server.ts &
+          curl --retry 10 --retry-connrefused --fail "$ORIGIN/api"
+          node tests/release.ts
       - name: Isolated recovery drill
         env:
           TEST_CONTAINER: ${{ job.services.postgres.id }}

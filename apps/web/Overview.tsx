@@ -91,7 +91,7 @@ export function BudgetSummary({
             ? percent(used, planned) + "% used"
             : closed
               ? "No plan"
-              : "Set a limit"}
+              : "Plan expenses"}
         </strong>
       </div>
       <div className="segments" aria-hidden="true">
@@ -129,6 +129,14 @@ export function BudgetSummary({
     </section>
   );
 }
+import { useSyncExternalStore } from "react";
+import { phoneQuery, isPhone } from "./ui.tsx";
+const listen = (notify: () => void) => {
+  const q = matchMedia(phoneQuery);
+  q.addEventListener("change", notify);
+  return () => q.removeEventListener("change", notify);
+};
+export const useMobileHome = () => useSyncExternalStore(listen, isPhone);
 export function Overview({
   s,
   prior,
@@ -143,7 +151,9 @@ export function Overview({
   const list = ranked(s)
     .filter((r) => r.planned || !new D(r.actual).isZero())
     .slice(0, 4);
+  const phone = useMobileHome();
   const recent = journals(s.history)
+    .filter((h) => !phone || !h.parts.some((p) => p.line))
     .filter((h) => h.day >= s.start && h.day < s.end && h.kind !== "Opening")
     .slice(0, 4);
   return (
@@ -183,9 +193,9 @@ export function Overview({
                 "No limits in this period"
               ) : (
                 <>
-                  <span>Plan your first category to start tracking.</span>
-                  <button className="button" onClick={() => go("budget/set")}>
-                    Set monthly limit
+                  <span>Add a planned expense to start tracking.</span>
+                  <button className="button" onClick={() => go("budget")}>
+                    Plan a monthly item
                   </button>
                 </>
               )}
@@ -199,7 +209,7 @@ export function Overview({
         </Heading>
         <Transactions s={s} entries={recent} />
       </section>
-      <IncomeCard s={s} />
+      {!phone && <IncomeCard s={s} />}
     </div>
   );
 }
@@ -219,14 +229,22 @@ export function Allowance({ s, closed }: { s: State; closed: boolean }) {
       {!closed && (
         <>
           <Pair
-            name="Flexible limits less spending and savings"
+            name={
+              s.stats.flex
+                ? "Flexible budget available"
+                : "Flexible limits less spending and savings"
+            }
             value={full(flex)}
           />
           <Pair name="Cash outside savings" value={full(cash)} />
+          <Pair
+            name="Confirmed savings still due"
+            value={full(s.stats.savingsDue)}
+          />
           <Pair name="Unpaid fixed bills" value={full(s.stats.reserve)} />
           <Pair
             name="Spendable cash"
-            value={full(cash.minus(s.stats.reserve))}
+            value={full(cash.minus(s.stats.reserve).minus(s.stats.savingsDue))}
             cls="total"
           />
           <p className="explanation">

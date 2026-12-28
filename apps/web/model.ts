@@ -2,6 +2,8 @@ import type { LedgerData, Form } from "./Ledger.tsx";
 import type { Loan } from "./Debt.tsx";
 import type { metrics } from "../../packages/domain/budget.ts";
 export type State = LedgerData & {
+  items: import("../../packages/domain/worksheet.ts").PlanItem[];
+  links: { item: string; entry: string; value: string }[];
   start: string;
   limits: {
     start: string;

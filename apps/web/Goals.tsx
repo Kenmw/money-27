@@ -288,7 +288,7 @@ export function Income({
           <button className="primary" onClick={() => go("income/confirm")}>
             Confirm income
           </button>
-          <Link to="income/forecast">Update forecast</Link>
+          <Link to="budget">Plan income</Link>
           <Link to="income/recurring">Recurring pay</Link>
         </div>
       )}

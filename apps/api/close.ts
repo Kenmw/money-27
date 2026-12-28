@@ -33,9 +33,9 @@ export async function closeReports() {
         const Activity =
           await t`select m.id,m.day::text,m.attributed::text,m.kind,m.memo,m.currency,m.rate,m.original,a.name,m.value from movements m join accounts a on m.account=a.id where m.day>=${first} and m.day<${end} order by m.day,m.created`;
         const Budget =
-          await t`select c.name,c.parent,b.planned,coalesce(sum(m.value),0) actual,coalesce(b.planned,0)-coalesce(sum(m.value),0) remaining from categories c left join budgets b on b.category=c.name and b.start=${first} left join category_movements m on m.name=c.name and m.attributed>=${first} and m.attributed<${end} group by c.name,b.planned`;
+          await t`select c.name,c.parent,b.planned,coalesce(sum(m.value),0) actual,coalesce(b.planned,0)-coalesce(sum(m.value),0) remaining from categories c left join worksheet_limits b on b.category=c.name and b.start=${first} left join category_movements m on m.name=c.name and m.attributed>=${first} and m.attributed<${end} group by c.name,b.planned`;
         const Income =
-          await t`select l.line,f.expected,coalesce(-sum(value),0) received from unnest(enum_range(null::income_line)) l(line) left join forecasts f on f.line=l.line and f.start=${first} left join movements m on m.line=l.line and m.attributed>=${first} and m.attributed<${end} group by l.line,f.expected`;
+          await t`select l.line,f.expected,coalesce(-sum(value),0) received from unnest(enum_range(null::income_line)) l(line) left join worksheet_income f on f.line=l.line and f.start=${first} left join movements m on m.line=l.line and m.attributed>=${first} and m.attributed<${end} group by l.line,f.expected`;
         const Accounts =
           await t`select a.name,sum(m.value) balance from movements m join accounts a on a.id=m.account where m.day<${end} group by a.name`;
         const Goals =

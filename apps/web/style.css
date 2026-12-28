@@ -4140,3 +4140,19 @@ p.explanation:first-child {
     margin-top: 6px;
   }
 }
+
+.expense .quick-description {width:100%; min-height:36px; padding:6px 12px; font-size:16px; border-radius:10px;}
+.expense .content:has(.quick-description:focus) .pad {display:none}
+@media(max-width:720px) and (min-height:521px){
+  .sheet.expense .entry-amount {min-height:66px;}
+  .sheet.expense .field-line {min-height:39px;}
+  .sheet.expense .attachments {margin:6px 0;}
+  .sheet.expense .save-expense {position:sticky;bottom:0;z-index:2;margin-top:6px;}
+}
+
+.worksheet-row{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr 1fr auto;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.worksheet-row button{text-align:left;white-space:normal}
+.worksheet-row small{display:block;font-weight:400;line-height:1.5}
+.worksheet-head{font-weight:700;font-size:13px}
+.sheet-plan input[type=month]{width:auto}
+@media(max-width:820px){.worksheet-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:13px}.worksheet-row>button{grid-column:1/-1}.worksheet-row>span:last-of-type{grid-column:span 2}.worksheet-row [data-label]::before{display:block;content:attr(data-label);font-size:11px}.worksheet-head{display:none}}

@@ -1,3 +1,4 @@
+import { allocatePost } from "./worksheet.ts";
 import { review } from "../../packages/domain/items.ts";
 import type postgres from "postgres";
 import { Decimal } from "decimal.js";
@@ -12,6 +13,12 @@ export class Conflict extends Error {
 }
 export async function post(sql: postgres.Sql, b: Record<string, string>) {
   const { action, id, account, category } = b;
+  if (
+    (b.memo?.length ?? 0) > 240 ||
+    (b.attribution &&
+      (!/^\d{4}-\d\d-\d\d$/.test(b.attribution) || b.attribution > today()))
+  )
+    throw Error();
   const day = b.date || today(),
     start = period(today()).start;
   if (day > today() || !/^\d{4}-\d\d-\d\d$/.test(day)) throw Error();
@@ -231,5 +238,6 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
       default:
         throw Error();
     }
+    if (b.planItem) await allocatePost(t, id, b.planItem, b.settle === "yes");
   });
 }

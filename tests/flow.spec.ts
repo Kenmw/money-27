@@ -49,12 +49,21 @@ test("fresh disposable database through first expense", async ({ request }) => {
       await fill("annual", "6000");
       await click("Save annual plan");
       await click("Open dashboard");
-      await click("Set monthly limit");
-      await p.locator("dialog select[name=category]").selectOption("Groceries");
-      await fill("planned", "100");
-      await click("Save budget");
-      await visible("Budget updated");
-      await click("Overview");
+      // Simulate a saved limit from an older device. Named planning has its own browser test.
+      expect(
+        (
+          await p.request.post(origin + "/save", {
+            headers,
+            data: {
+              action: "budget",
+              id: randomUUID(),
+              category: "Groceries",
+              planned: "100",
+            },
+          })
+        ).ok(),
+      ).toBeTruthy();
+      await p.reload();
       expect(
         (
           await request.post(origin + "/auth", {

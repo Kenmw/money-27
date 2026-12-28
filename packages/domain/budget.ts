@@ -55,6 +55,8 @@ export function metrics(
     .toFixed(2, D.ROUND_DOWN);
   return {
     daily,
+    savingsDue: "0.00",
+    flex: undefined as string | undefined,
     days,
     reserve: reserve.toFixed(2),
     spent: sum(rows, "actual").toFixed(2),

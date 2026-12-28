@@ -35,6 +35,8 @@ export type Draft = {
   account: string;
   date: string;
   memo: string;
+  planItem?: string;
+  settle?: string;
   currency: string;
   rate: string;
   second: string;
@@ -148,7 +150,13 @@ export function Quick({
   const [reviewMessage, describe] = useState("");
   const [match, allow] = useState("");
   const update = (patch: Partial<Draft>) => {
-    set({ ...d, ...patch });
+    set({
+      ...d,
+      ...patch,
+      ...(patch.category && patch.category !== d.category
+        ? { planItem: "", settle: "" }
+        : {}),
+    });
     say("");
   };
   const names = o.categories.map((c) => c.name);
@@ -315,7 +323,7 @@ export function Quick({
         rate: "",
         split: "",
         second: "",
-        memo: v.merchant,
+        memo: d.memo || v.merchant,
         date: v.date,
         items: v.items,
         verified: false,
@@ -815,6 +823,53 @@ export function Quick({
           "CalendarDays",
           "date",
         )}
+        {s &&
+          (d.planItem ||
+            s.items.some(
+              (i) =>
+                i.category === d.category && i.start === start && !i.legacy,
+            )) && (
+            <select
+              aria-label="Planned expense"
+              className="quick-description"
+              value={d.planItem || ""}
+              onChange={(e) => update({ planItem: e.target.value, settle: "" })}
+            >
+              <option value="">Choose planned item (optional)</option>
+              {s.items
+                .filter(
+                  (i) =>
+                    i.category === d.category &&
+                    (i.start === start || i.id === d.planItem),
+                )
+                .map((i) => (
+                  <option value={i.id} key={i.id}>
+                    {i.title} · {money(i.planned)}
+                  </option>
+                ))}
+            </select>
+          )}
+        {d.planItem && (
+          <label className="tick">
+            <input
+              type="checkbox"
+              checked={d.settle === "yes"}
+              onChange={(e) =>
+                update({ settle: e.target.checked ? "yes" : "" })
+              }
+            />
+            Mark fully paid
+          </label>
+        )}
+        <input
+          className="quick-description"
+          name="memo"
+          placeholder="Description (optional)"
+          aria-label="Description (optional)"
+          maxLength={240}
+          value={d.memo}
+          onChange={(e) => update({ memo: e.target.value })}
+        />
       </div>
       <div className="attachments">
         <button
