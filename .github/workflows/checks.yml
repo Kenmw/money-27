@@ -61,8 +61,11 @@ jobs:
         run: |
           docker build -t fin-review:rc .
           mkdir -p "$RUNNER_TEMP/scans" "$RUNNER_TEMP/cache"
+          result=0
           for image in fin-review:rc postgres:17-alpine caddy:2-alpine; do
+            echo "Scanning $image"
             if [ "$image" != "fin-review:rc" ]; then docker pull "$image"; fi
             docker save "$image" -o "$RUNNER_TEMP/scans/image.tar"
-            docker run --rm -v "$RUNNER_TEMP/scans:/scan:ro" -v "$RUNNER_TEMP/cache:/root/.cache" aquasec/trivy:latest image --scanners vuln --input /scan/image.tar --no-progress --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+            docker run --rm -v "$RUNNER_TEMP/scans:/scan:ro" -v "$RUNNER_TEMP/cache:/root/.cache" aquasec/trivy:latest image --scanners vuln --input /scan/image.tar --no-progress --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 || result=1
           done
+          exit "$result"
