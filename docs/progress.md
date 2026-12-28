@@ -93,3 +93,5 @@ Disposable PostgreSQL 17 passed `sh infra/install.sh` twice, `npm run lint`, `np
 
 ## Core RC · isolated baseline
 Based on 50853da. Local lint, types, formatting, 14 unit tests and build passed. A separate memory-limited Node container on staging reproduced 14 tests and both asset names. The release now requires an explicit migration, a dedicated runtime database login and a verified backup before upgrade. Test restore uses a disposable PostgreSQL container. Next gate is the worksheet and security regression run.
+
+CI 52285849650 passed at d5504e2. A staging restore found an empty file manifest. The verifier now requires an empty restored file tree in this case and checks for the encrypted environment file on host backups.

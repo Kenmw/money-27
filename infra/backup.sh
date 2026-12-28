@@ -72,7 +72,13 @@ offsite)
 verify)
   target="$work/restore"
   restic restore latest --tag fin --target "$target" --verify --quiet
-  (cd "$target$root" && sha256sum --quiet -c "$target/staging/checksums")
+  if [[ -s "$target/staging/checksums" ]]; then
+    (cd "$target$root" && sha256sum --quiet -c "$target/staging/checksums")
+  else
+    test -f "$target/staging/checksums"
+    test -z "$(find "$target$root" -type f -print -quit)"
+  fi
+  if [[ ${FIN_LOCAL_TEST:-} != 1 ]]; then test -s "$target/staging/compose.env"; fi
   container=$(docker run -d --rm --network none --tmpfs /var/lib/postgresql/data -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
   for i in {1..60};do
     docker exec "$container" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
