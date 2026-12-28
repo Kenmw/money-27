@@ -56,9 +56,6 @@ export function Items({
           </fieldset>
         );
       })}
-      <label>
-        <input required type="checkbox" />I verified the receipt and allocation
-      </label>
       <button type="button" onClick={() => update([])}>
         Use manual entry
       </button>

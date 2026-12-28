@@ -1,7 +1,7 @@
 import { configure } from "./provider.ts";
 import { health } from "./health.ts";
 import { analyze } from "../../packages/domain/debt.ts";
-import { allocate } from "./planning.ts";
+import { allocate, reviseLimits } from "./planning.ts";
 import { Decimal } from "decimal.js";
 import { metrics } from "../../packages/domain/budget.ts";
 import { post } from "./ledger.ts";
@@ -26,14 +26,16 @@ export async function dashboard() {
   const [owner] = await sql`select step,annual,fy,preferences from owner`;
   const accounts = await sql`select * from balances order by name`;
   const rows =
-    await sql`select c.name,c.parent,c.archived,coalesce(c.label,c.name) label,coalesce(b.fixed,false) fixed, b.planned, coalesce(sum(e.value),0) actual,coalesce(b.planned,0)-coalesce(sum(e.value),0) remaining from categories c left join budgets b on b.category=c.name and b.start=${p.start} left join category_movements e on e.name=c.name and e.attributed>=${p.start} and e.attributed<${p.end} group by c.name,b.planned,b.fixed order by planned desc nulls last,c.position,c.name`;
+    await sql`select c.public_id as id,c.name,c.parent,c.archived,c.position,coalesce(c.label,c.name) label,coalesce(b.fixed,false) fixed, b.planned, coalesce(sum(e.value),0) actual,coalesce(b.planned,0)-coalesce(sum(e.value),0) remaining from categories c left join budgets b on b.category=c.name and b.start=${p.start} left join category_movements e on e.name=c.name and e.attributed>=${p.start} and e.attributed<${p.end} group by c.name,b.planned,b.fixed order by planned desc nulls last,c.position,c.name`;
   const cards = await sql`select * from cards`;
   const history =
-    await sql`select exists(select from receipts where entry=m.id) photo,m.id,m.kind,m.day::text,m.memo,a.name,m.value,m.currency,m.original,m.rate, (select string_agg(coalesce(category,line::text),', ') from postings where entry=m.id) tags, r.id is null and m.kind not in ('Opening','reverse') reversible from movements m join accounts a on a.id=m.account left join journal r on r.reversal=m.id order by m.day desc,m.created desc`;
+    await sql`select exists(select from receipts where entry=m.id) photo,m.id,m.kind,m.day::text,m.attributed::text,m.account,m.goal,m.reversal,m.memo,
+    (select json_agg(json_build_object('category',q.category,'value',q.value::text,'line',q.line::text,'account',q.account,'goal',q.goal)) from postings q where q.entry=m.id) parts,
+    (select json_agg(item order by position) from receipt_lines where entry=m.id) items,a.name,m.value,m.currency,m.original,m.rate, (select string_agg(coalesce(category,line::text),', ') from postings where entry=m.id) tags, r.id is null and m.kind not in ('Opening','reverse') reversible from movements m join accounts a on a.id=m.account left join journal r on r.reversal=m.id order by m.day desc,m.created desc`;
   const income =
     await sql`select l.line,coalesce(f.expected,0) expected,coalesce(-sum(m.value),0) received from unnest(enum_range(null::income_line)) l(line) left join forecasts f on f.line=l.line and f.start=${p.start} left join movements m on m.line=l.line and m.attributed>=${p.start} and m.attributed<${p.end} group by l.line,f.expected`;
   const goals =
-    await sql`select g.name,g.target,g.due::text,g.monthly,coalesce(sum(m.value),0) saved,coalesce(sum(m.value) filter(where attributed>=${p.start} and attributed<${p.end}),0) net,greatest(0,ceil((target-coalesce(sum(m.value),0))/monthly)) months from goals g left join movements m on g.name=m.goal group by g.name`;
+    await sql`select g.public_id as id,g.name,g.reserve,g.target,g.due::text,g.monthly,coalesce(sum(m.value),0) saved,coalesce(sum(m.value) filter(where attributed>=${p.start} and attributed<${p.end}),0) net,greatest(0,ceil((target-coalesce(sum(m.value),0))/monthly)) months from goals g left join movements m on g.name=m.goal group by g.name`;
   const sum = (values: string[]) => Decimal.sum(0, ...values).toFixed(2);
   const stats = metrics(
     date,
@@ -71,6 +73,14 @@ from months order by start desc`;
       .toFixed(2),
   }));
   return {
+    limits:
+      await sql`select b.start::text,b.category,b.planned,b.fixed,b.override_limit from budgets b where b.start >= ${p.start}::date-interval '12 months' order by b.start,b.category`,
+    forecasts:
+      await sql`select start::text,line,expected from forecasts where start >= ${p.start}::date-interval '12 months'`,
+    revisions:
+      await sql`select start::text,category,planned,fixed,changed from budget_versions order by changed desc limit 150`,
+    reopened:
+      await sql`select start::text,reason,created from reopenings order by created desc limit 30`,
     recurring:
       await sql`select *,exists(select from confirmations c where c.template=r.id and c.start=${p.start} and not exists(select from journal j where j.reversal=c.entry)) confirmed from recurring r where active order by memo`,
     allocations:
@@ -127,6 +137,9 @@ export async function save(b: Record<string, string>) {
     case "outstanding":
       await sql`update loans set outstanding=${amount(b.outstanding)} where id=${b.loan}`;
       return;
+    case "moveBudget":
+    case "editLimits":
+      return reviseLimits(sql, b);
     case "allocate":
       return allocate(sql, b);
     case "reopen":

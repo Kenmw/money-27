@@ -1,9 +1,10 @@
 import { test, expect, chromium, webkit } from "@playwright/test";
+import { verifyMobile } from "./mobile.ts";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 const origin = process.env.ORIGIN!;
 test("fresh disposable database through first expense", async ({ request }) => {
-  test.setTimeout(90000);
+  test.setTimeout(160000);
   const headers = { Origin: origin, "X-Fin": "1" };
   const post = (data: object) =>
     request.post(origin + "/save", { data, headers });
@@ -18,6 +19,7 @@ test("fresh disposable database through first expense", async ({ request }) => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    p.setDefaultTimeout(9000);
     const click = (name: string) =>
       p.getByRole("button", { name, exact: true }).click();
     const fill = (name: string, value: string) =>
@@ -48,9 +50,11 @@ test("fresh disposable database through first expense", async ({ request }) => {
       await click("Save annual plan");
       await click("Open dashboard");
       await click("Set monthly limit");
+      await p.locator("dialog select[name=category]").selectOption("Groceries");
       await fill("planned", "100");
       await click("Save budget");
       await visible("Budget updated");
+      await click("Overview");
       expect(
         (
           await request.post(origin + "/auth", {
@@ -61,17 +65,52 @@ test("fresh disposable database through first expense", async ({ request }) => {
       ).toBe(401);
     } else await click("Sign in");
     await visible("Monthly budget");
-    await p.getByText("Budget shares & cash flow", { exact: true }).click();
+    await click("Reports");
     await expect(
       p.getByRole("img", {
         name: "Share of monthly planned spending by category",
       }),
     ).toBeVisible();
-    await p.getByText("Budget shares & cash flow", { exact: true }).click();
+    await click("Overview");
+    const phone = await browser.newPage({
+      viewport: { width: 360, height: 760 },
+      isMobile: true,
+      hasTouch: true,
+      storageState: await p.context().storageState(),
+    });
+    await phone.goto(origin);
+    await expect(
+      phone.getByRole("dialog", { name: "Add expense" }),
+    ).toBeVisible();
+    await phone.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(phone.getByText("Monthly budget")).toBeVisible();
     await p.setViewportSize({ width: 390, height: 844 });
-    await fill("cost", "20.05");
+    await click("Add expense");
+    await click("2");
+    await click("0");
+    await click("Decimal point");
+    await click("0");
+    await click("5");
+    await expect(p.locator("[name=cost]")).toHaveValue("20.05");
+    const saveButton = p.getByRole("button", { name: "Save expense" });
+    await expect(saveButton).toBeInViewport({ ratio: 1 });
     await click("Save expense");
+    if (engine === webkit) {
+      await visible("Similar expense");
+      await click("Save as separate purchase");
+    }
     await visible("Expense saved");
+    // Foregrounding the second device must fetch changes even with no local queue.
+    await phone.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(
+      phone
+        .getByText(engine === chromium ? "79.95" : "59.90", { exact: true })
+        .first(),
+    ).toBeVisible();
+    expect(
+      await phone.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(360);
+    await phone.close();
     expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(
       390,
     );
@@ -81,7 +120,7 @@ test("fresh disposable database through first expense", async ({ request }) => {
     });
     await p.setViewportSize({ width: 1440, height: 900 });
     await p.reload();
-    await visible(engine === chromium ? "MWK 480.05" : "MWK 460.00");
+    await visible(engine === chromium ? "MWK 480.05" : "MWK 460");
     await visible(engine === chromium ? "79.95" : "59.90");
     await p.screenshot({
       path: "test-results/" + engine.name() + "-desktop.png",
@@ -93,24 +132,24 @@ test("fresh disposable database through first expense", async ({ request }) => {
       await p.reload();
       await visible("Offline expense");
       await p.context().setOffline(false);
-      await click("Reconnect");
       await visible("Monthly budget");
-      await p.getByText("Budget shares & cash flow", { exact: true }).click();
+      await click("Reports");
       await expect(
         p.getByRole("img", {
           name: "Share of monthly planned spending by category",
         }),
       ).toBeVisible();
-      await p.getByText("Budget shares & cash flow", { exact: true }).click();
+      await click("Overview");
     }
     if (engine === webkit) {
       await p.context().setOffline(true);
+      await click("Add expense");
       await fill("cost", "1");
-      await click("Save expense");
+      await click("Queue expense");
       await visible("Saved on device · pending sync");
       await p.context().setOffline(false);
       await visible("Synchronized");
-      await visible("MWK 459.00");
+      await visible("MWK 459");
     }
     await click("Sign out");
     await visible("Welcome back");
@@ -151,6 +190,7 @@ test("fresh disposable database through first expense", async ({ request }) => {
   await write({
     action: "goal",
     name: "Emergency",
+    reserve: destination,
     target: "500",
     monthly: "20",
     due: "2030-01-01",
@@ -356,4 +396,93 @@ test("fresh disposable database through first expense", async ({ request }) => {
   ).toBe(400);
   expect((await state()).goals[0].saved).toBe("80.00");
   expect((await state()).accounts[0].balance).toBe("80.00");
+
+  const report = await request.get(origin + "/report/csv");
+  expect(report.ok()).toBeTruthy();
+  expect(await report.text()).not.toContain("[object Object]");
+  const { start, rows } = await state();
+  type Row = { name: string; planned: string | null; fixed: boolean };
+  const edit = (name: string, planned: string) => {
+    const r = rows.find((v: Row) => v.name === name);
+    return {
+      name,
+      planned,
+      fixed: false,
+      wasFixed: r.fixed,
+      before: r.planned ?? "",
+    };
+  };
+  const batch = {
+    id: randomUUID(),
+    action: "editLimits",
+    start,
+    changes: JSON.stringify([
+      edit("Transport", "120.10"),
+      edit("Utilities", "50.25"),
+    ]),
+  };
+  const balancesBefore = (await state()).accounts;
+  expect((await post(batch)).status()).toBe(200);
+  expect((await post(batch)).status()).toBe(200);
+  expect((await post({ ...batch, id: randomUUID() })).status()).toBe(409);
+  const move = {
+    id: randomUUID(),
+    action: "moveBudget",
+    start,
+    source: "Transport",
+    target: "Utilities",
+    beforeSource: "120.10",
+    beforeTarget: "50.25",
+    cost: "20.05",
+  };
+  expect(
+    (await post({ ...move, id: randomUUID(), cost: "121" })).status(),
+  ).toBe(409);
+  const attempts = await Promise.all([post(move), post(move)]);
+  expect(attempts.map((r) => r.status())).toEqual([200, 200]);
+  expect((await post({ ...move, cost: "1" })).status()).toBe(409);
+  expect((await post({ ...move, id: randomUUID() })).status()).toBe(409);
+  const changed = await state();
+  expect(changed.rows.find((v: Row) => v.name === "Transport").planned).toBe(
+    "100.05",
+  );
+  expect(changed.rows.find((v: Row) => v.name === "Utilities").planned).toBe(
+    "70.30",
+  );
+  expect(changed.accounts).toEqual(balancesBefore);
+  expect(changed.goals[0].reserve).toBe(destination);
+  const otherReserve = randomUUID();
+  await write({
+    action: "account",
+    name: "Second reserve",
+    id: otherReserve,
+    kind: "Savings",
+    opening: "0",
+  });
+  expect(
+    (
+      await post({
+        ...data,
+        action: "transfer",
+        goal: "Emergency",
+        destination: otherReserve,
+        id: randomUUID(),
+      })
+    ).status(),
+  ).toBe(400);
+  expect(
+    (
+      await post({
+        ...data,
+        action: "goal",
+        name: "Invalid",
+        due: "2030-01-01",
+        target: "100",
+        monthly: "10",
+        reserve: data.account,
+        id: randomUUID(),
+      })
+    ).status(),
+  ).toBe(400);
+  await verifyMobile(request, photo, password);
 });

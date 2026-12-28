@@ -23,7 +23,15 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
       await sql`update recurring set active=false where id=${b.template}`;
       return;
     case "goal":
-      await sql`insert into goals values(${b.name.trim()},${amount(b.target, true)},${b.due},${amount(b.monthly, true)})`;
+      if (!b.name.trim() || !b.due) throw Error();
+      if (
+        b.reserve &&
+        !(
+          await sql`select from accounts where id=${b.reserve} and kind='Savings'`
+        ).length
+      )
+        throw Error();
+      await sql`insert into goals(name,target,due,monthly,reserve) values(${b.name.trim()},${amount(b.target, true)},${b.due},${amount(b.monthly, true)},${b.reserve || null})`;
       return;
     case "editCategory":
       if (!b.label.trim() || !/^\d{1,5}$/.test(b.position)) throw Error();
@@ -165,12 +173,14 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
           await spend("Bank charges", b.charges);
         break;
       case "transfer": {
-        if (account === b.destination) throw Error();
+        if (account === b.destination || (b.withdraw && !b.goal)) throw Error();
         if (b.goal) {
           const reserve = b.withdraw ? account : b.destination;
           if (
             !(
-              await t`select from accounts where id=${reserve} and kind='Savings' for update`
+              await t`select from accounts a join goals g on g.name=${b.goal}
+                 where a.id=${reserve} and a.kind='Savings' and (g.reserve is null or g.reserve=a.id)
+                 for update of a`
             ).length
           )
             throw Error();

@@ -1,8 +1,24 @@
-import type { ReactNode } from "react";
 import type { LedgerData, Form } from "./Ledger.tsx";
 import type { Loan } from "./Debt.tsx";
 import type { metrics } from "../../packages/domain/budget.ts";
 export type State = LedgerData & {
+  start: string;
+  limits: {
+    start: string;
+    category: string;
+    planned: string;
+    fixed: boolean;
+    override_limit: boolean;
+  }[];
+  forecasts: { start: string; line: string; expected: string }[];
+  revisions: {
+    start: string;
+    category: string;
+    planned: string;
+    fixed: boolean;
+    changed: string;
+  }[];
+  reopened: { start: string; reason: string; created: string }[];
   allocations: {
     category: string;
     amount: string;
@@ -37,10 +53,16 @@ export type State = LedgerData & {
   end: string;
   year: string;
 };
-export const money = (v: string) => v.replace(/\B(?=(\d{3})+\.)/g, ",");
+export type Entry = State["history"][number];
+export type Category = State["rows"][number];
+export type Save = (
+  data: Record<string, string>,
+  label?: string,
+) => Promise<boolean>;
 export type Editor = {
   s: State;
   form: Form;
-  field: (name: string, label: string, value?: string) => ReactNode;
-  category: ReactNode;
+  save: Save;
+  notify: (message: string) => void;
+  route: string[];
 };

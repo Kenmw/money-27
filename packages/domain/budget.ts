@@ -68,3 +68,56 @@ export function metrics(
     weeks: weeks(date, sum(flexible, "planned").toFixed(2)),
   };
 }
+
+export type ExistingLimit = {
+  start: string;
+  planned: string;
+  override_limit: boolean;
+};
+/** Closed months and explicit overrides consume their share before the
+ * remaining tambala are divided among the other months of a quarter. */
+export function allocationPlan(
+  period: { year: string; start: string },
+  quarters: string[],
+  limits: ExistingLimit[],
+) {
+  if (quarters.length !== 4) throw Error();
+  const existing = new Map(limits.map((l) => [l.start, l]));
+  return quarters.map((quarter, q) => {
+    const months = [0, 1, 2].map((i) => {
+      const start = new Date(Date.UTC(Number(period.year), q * 3 + i - 1, 25))
+        .toISOString()
+        .slice(0, 10);
+      const known = existing.get(start);
+      const reason =
+        start < period.start
+          ? "Past"
+          : known?.override_limit
+            ? "Override"
+            : "Planned";
+      return { start, reason, planned: known?.planned ?? "0.00" };
+    });
+    const free = months.filter((m) => m.reason === "Planned");
+    const reserved = D.sum(
+      0,
+      ...months.filter((m) => m.reason !== "Planned").map((m) => m.planned),
+    );
+    const remainder = D.max(0, new D(quarter).minus(reserved));
+    if (free.length) {
+      const split = distribute(
+        remainder.toFixed(2),
+        free.map(() => 1),
+      );
+      free.forEach((m, i) => {
+        m.planned = split[i];
+      });
+    }
+    return {
+      quarter,
+      months,
+      room: new D(quarter)
+        .minus(D.sum(0, ...months.map((m) => m.planned)))
+        .toFixed(2),
+    };
+  });
+}

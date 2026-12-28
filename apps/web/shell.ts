@@ -1,14 +1,31 @@
-import { writeFileSync, readdirSync } from "node:fs";
+import { writeFileSync, readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 const paths = [
   "/",
   "/fin.svg",
+  "/fin-192.png",
+  "/fin-512.png",
+  "/fin-maskable.png",
+  "/apple-touch-icon.png",
+  "/lake.webp",
+  "/dm-sans.woff2",
   "/manifest.webmanifest",
   ...readdirSync("apps/web/dist/assets").map((f) => "/assets/" + f),
 ];
 const cache =
   "fin-shell-" +
-  createHash("sha256").update(paths.join()).digest("hex").slice(0, 16);
+  paths
+    .reduce(
+      (digest, p) =>
+        digest
+          .update(p)
+          .update(
+            readFileSync("apps/web/dist" + (p === "/" ? "/index.html" : p)),
+          ),
+      createHash("sha256"),
+    )
+    .digest("hex")
+    .slice(0, 16);
 writeFileSync(
   "apps/web/dist/sw.js",
   `
@@ -20,8 +37,8 @@ await self.clients.claim()
 })()))
 self.addEventListener('fetch',e=>{
 const u=new URL(e.request.url)
-if(e.request.method!=='GET'||u.origin!==self.location.origin||!paths.includes(u.pathname))return
-e.respondWith(fetch(e.request).catch(()=>caches.match(u.pathname)))
+if(e.request.method!=='GET'||u.origin!==self.location.origin||u.search||!paths.includes(u.pathname))return
+e.respondWith(caches.open(name).then(async cache=>await cache.match(u.pathname) || fetch(e.request)))
 })
 `,
 );

@@ -1,3 +1,4 @@
+import { StalePlan } from "./planning.ts";
 import { Conflict } from "./ledger.ts";
 import { closeReports } from "./close.ts";
 import { processImage } from "./vision.ts";
@@ -49,7 +50,7 @@ app.addHook("onRequest", async (req, res) => {
   res
     .header(
       "Content-Security-Policy",
-      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     )
     .header("Cache-Control", "no-store")
     .header("X-Content-Type-Options", "nosniff");
@@ -132,7 +133,38 @@ app.get("/report/:format", async (req, res) => {
     "Content-Disposition",
     "attachment; filename=Fin-" + d.start + "." + format,
   );
-  const activity = d.history.filter((h) => h.day >= d.start && h.day < d.end);
+  // Public report columns are stable even when the interactive journal expands.
+  const activity = d.history
+    .filter((h) => h.day >= d.start && h.day < d.end)
+    .map(
+      ({
+        photo,
+        id,
+        kind,
+        day,
+        memo,
+        name,
+        value,
+        currency,
+        original,
+        rate,
+        tags,
+        reversible,
+      }) => ({
+        photo,
+        id,
+        kind,
+        day,
+        memo,
+        name,
+        value,
+        currency,
+        original,
+        rate,
+        tags,
+        reversible,
+      }),
+    );
   return format === "csv"
     ? res.type("text/csv").send(csv(activity))
     : res
@@ -220,6 +252,8 @@ app.post("/save", async (req, res) => {
       if (Object.values(b).some((x) => typeof x !== "string")) throw Error();
       await save(b);
     } catch (error) {
+      if (error instanceof StalePlan)
+        return res.code(409).send({ stale: true });
       if (error instanceof Conflict)
         return res.code(409).send({ previous: error.previous });
       return res.code(400).send({});
