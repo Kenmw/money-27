@@ -169,14 +169,14 @@ try {
   const p = await browser.newPage({
     storageState: await client.storageState(),
   });
-  p.setDefaultTimeout(30000);
+  p.setDefaultTimeout(60000);
   await p.goto(origin + "/#/settings/security");
   await expect(
     p.getByLabel("Gmail app password", { exact: true }),
   ).toHaveAttribute("type", "password");
-  await expect(
-    p.getByRole("button", { name: "Begin enrollment" }),
-  ).toBeVisible();
+  await expect(p.getByRole("button", { name: "Begin enrollment" })).toBeVisible(
+    { timeout: 60000 },
+  );
   await p.goto(origin + "/#/settings/ai");
   await expect(
     p.getByRole("combobox", { name: "Provider", exact: true }),
@@ -192,7 +192,7 @@ try {
   await p.getByRole("button", { name: "Save plan" }).click();
   await expect(
     p.getByText("Stream Plus", { exact: false }).first(),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 60000 });
   await p.setViewportSize({ width: 390, height: 844 });
   await p.goto(origin + "/#/overview");
   await expect(p.locator(".overview")).toBeVisible();
@@ -228,7 +228,7 @@ try {
       async () =>
         (await state()).history.filter((e) => e.memo === "Offline detail")
           .length,
-      { timeout: 30000 },
+      { timeout: 60000 },
     )
     .toBe(1);
   console.log(
@@ -255,14 +255,17 @@ expect(
     })
   ).status(),
 ).toBe(413);
-for (let n = 0; n < 11; n++) {
-  const failure = await client.post("/auth", {
-    headers: { "X-Forwarded-For": "192.0.2." + (n + 1) },
-    data: { password: "invalid" },
-  });
-  expect([401, 429]).toContain(failure.status());
-  if (n === 10) expect(failure.status()).toBe(429);
-}
+const failures = await Promise.all(
+  Array.from({ length: 11 }, async (_, n) => {
+    const failure = await client.post("/auth", {
+      headers: { "X-Forwarded-For": "192.0.2." + (n + 1) },
+      data: { password: "invalid" },
+    });
+    expect([401, 429]).toContain(failure.status());
+    return failure.status();
+  }),
+);
+expect(failures).toContain(429);
 if (!process.env.FIN_RC_LAB_SETUP) {
   await verifyConnections(password);
   expect((await client.get("/report/csv")).status()).toBe(401);

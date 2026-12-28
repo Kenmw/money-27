@@ -98,18 +98,12 @@ export function supported(name: string, raw: unknown) {
     );
   return [...new Set(ids)].sort().slice(0, 2000);
 }
-export async function proof(
-  url: string,
-  key: string,
-  model: string,
-  send = exchange,
-) {
-  const total = String(randomInt(10100, 99999));
-  const image = await sharp({
+export async function testReceipt(total: string) {
+  if (!/^\d{5}$/.test(total)) throw Error();
+  return sharp({
     text: {
       text: "FIN TEST RECEIPT\nTOTAL MWK " + total,
-      font: "DM Sans 42",
-      fontfile: "apps/web/public/dm-sans.woff2",
+      font: "DejaVu Sans 42",
       dpi: 96,
     },
   })
@@ -117,6 +111,15 @@ export async function proof(
     .extend({ top: 30, bottom: 30, left: 30, right: 30, background: "white" })
     .png()
     .toBuffer();
+}
+export async function proof(
+  url: string,
+  key: string,
+  model: string,
+  send = exchange,
+) {
+  const total = String(randomInt(10100, 99999));
+  const image = await testReceipt(total);
   const output = responseText(
     await send(url, key, {
       model,
