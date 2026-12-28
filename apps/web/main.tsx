@@ -39,8 +39,15 @@ import { Budget } from "./Budget.tsx";
 import { Goals, Income } from "./Goals.tsx";
 import { Reports } from "./Analysis.tsx";
 
-if ("serviceWorker" in navigator)
-  void navigator.serviceWorker.register("/sw.js").catch(() => {});
+async function installShell() {
+  try {
+    await navigator.serviceWorker?.register("/sw.js");
+  } catch {
+    // Continue online if storage or worker permissions are unavailable.
+    // Sync shows the result of the device's offline readiness check.
+  }
+}
+void installShell();
 function themePreference() {
   try {
     return localStorage.getItem("fin-theme") || "system";
@@ -57,6 +64,7 @@ function App() {
   const [waiting, list] = useState<Pending[]>([]),
     [storage, healthy] = useState(true);
   const [last, stamp] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
   const [result, outcome] = useState<{ id: string; pending: boolean }>();
   const [busy, wait] = useState(false),
     [msg, say] = useState("");
@@ -149,7 +157,7 @@ function App() {
       return a;
     } catch {
       healthy(false);
-      return [];
+      return undefined;
     }
   }, []);
   const refresh = useCallback(async () => {
@@ -191,20 +199,30 @@ function App() {
   const retry = useCallback(async () => {
     if (syncing.current) return;
     syncing.current = true;
+    setSyncBusy(true);
     try {
       const before = await readQueue();
-      if (before.length) {
+      if (!before) say("Cannot read local entries. Check browser storage.");
+      else if (before.length) {
         const code = await sync();
         if (code === 401) say("Sign in again to send pending purchases.");
-        else if (!(await readQueue()).length) say("Synchronized");
+        else {
+          const after = await readQueue();
+          if (!after) say("Check storage and Activity to confirm the sync.");
+          else if (!after.length) say("Synchronized");
+        }
       }
     } catch {
       setOffline(true);
       say("Offline · sync pending");
     } finally {
       // Even a device with an empty queue needs changes from the other phone.
-      await refresh();
-      syncing.current = false;
+      try {
+        await refresh();
+      } finally {
+        syncing.current = false;
+        setSyncBusy(false);
+      }
     }
   }, [refresh, readQueue]);
   useEffect(() => {
@@ -246,7 +264,7 @@ function App() {
     if (data.action === "logout") {
       const unresolved = await readQueue();
       if (
-        (unresolved.length || dirty(draft)) &&
+        (!unresolved || unresolved.length || dirty(draft)) &&
         !confirm(
           "Unsent entries and photos stay on this device. Signing out discards any unfinished form. Continue?",
         )
@@ -388,8 +406,15 @@ function App() {
           setOffline(true);
         }
       const remaining = await readQueue(),
-        local = remaining.find((a) => a.id === item.id);
+        local = remaining?.find((a) => a.id === item.id);
       if (status) await refresh();
+      if (!remaining) {
+        outcome(undefined);
+        say(
+          "Check Activity and local storage before entering this purchase again.",
+        );
+        return true;
+      }
       outcome({ id: item.id, pending: !!local || !status });
       if (status === 401) say("Saved on device · Sign in again to sync");
       else if (local?.posted || local?.photoFailed)
@@ -531,6 +556,7 @@ function App() {
           waiting={waiting}
           last={last}
           retry={retry}
+          syncBusy={syncBusy}
           refresh={refresh}
           offline={offline}
           storage={storage}

@@ -208,6 +208,35 @@ export async function verifyMobile(
     await click("Save expense");
     await visible("Expense saved");
     expect(await findLocal()).toHaveLength(1);
+    // A failed IndexedDB read right after a successful POST is an unknown
+    // queue state. It must never produce a false "Synchronized" message.
+    await p.context().setOffline(true);
+    await click("Add expense");
+    await visible("Offline expense");
+    await p.locator("[name=cost]").fill("4.56");
+    await click("Queue expense");
+    await visible("Saved on device · pending sync");
+    await p.route(
+      "**/save",
+      async (route) => {
+        const response = await route.fetch();
+        await p.evaluate(() => {
+          const original = IDBObjectStore.prototype.getAll;
+          IDBObjectStore.prototype.getAll = function () {
+            IDBObjectStore.prototype.getAll = original;
+            throw new DOMException("Read failed", "UnknownError");
+          };
+        });
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    await p.context().setOffline(false);
+    await visible("Check storage and Activity to confirm the sync.");
+    await expect(p.getByText("Synchronized", { exact: true })).toHaveCount(0);
+    expect(
+      (await state()).history.filter((e) => e.original === "4.56"),
+    ).toHaveLength(1);
     expect(issues).toEqual([]);
   } finally {
     await browser.close();

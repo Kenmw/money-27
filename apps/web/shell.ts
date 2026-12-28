@@ -35,6 +35,24 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 for(const k of await caches.keys())if(k.startsWith('fin-shell-')&&k!==name)await caches.delete(k)
 await self.clients.claim()
 })()))
+// Only inspect or restore the public files in this worker's own manifest.
+self.addEventListener('message',e=>{
+  const port=e.ports[0]
+  if(!port||!['fin-check-shell','fin-repair-shell'].includes(e.data))return
+  e.waitUntil((async()=>{
+    try{
+      const cache=await caches.open(name)
+      const present=new Set((await cache.keys()).map(r=>r.url))
+      const missing=paths.filter(p=>!present.has(new URL(p,self.location.origin).href))
+      if(!missing.length) return port.postMessage(true)
+      if(e.data==='fin-repair-shell'){
+        await cache.addAll(missing)
+        return port.postMessage(true)
+      }
+      port.postMessage(false)
+    }catch{port.postMessage(false)}
+  })())
+})
 self.addEventListener('fetch',e=>{
 const u=new URL(e.request.url)
 if(e.request.method!=='GET'||u.origin!==self.location.origin||u.search||!paths.includes(u.pathname))return

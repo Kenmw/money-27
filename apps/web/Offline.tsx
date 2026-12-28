@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { OfflineCheck } from "./OfflineCheck.tsx";
 import { queue, resolve, type Pending } from "./queue.ts";
 import {
   Heading,
@@ -14,7 +15,11 @@ import {
 import type { State } from "./model.ts";
 import { full } from "./finance.ts";
 
-export function InstallHelp() {
+function InstallHelp({
+  storage,
+  offline,
+  syncBusy,
+}: Pick<Props, "storage" | "offline" | "syncBusy">) {
   const installed =
     matchMedia("(display-mode: standalone)").matches ||
     ("standalone" in navigator && navigator.standalone === true);
@@ -25,14 +30,7 @@ export function InstallHelp() {
         name="Launch mode"
         value={installed ? "Installed web app" : "Browser"}
       />
-      <Pair
-        name="Offline shell"
-        value={
-          navigator.serviceWorker?.controller
-            ? "Active"
-            : "Open online and reload"
-        }
-      />
+      <OfflineCheck storage={storage} offline={offline} busy={syncBusy} />
       <h3 className="subheading">iPhone 13 · Safari</h3>
       <p className="explanation">
         Open this HTTPS address. Tap Share, Add to Home Screen, then enable Open
@@ -60,6 +58,7 @@ type Props = {
   waiting: Pending[];
   last: string;
   retry: () => Promise<void>;
+  syncBusy: boolean;
   refresh: () => Promise<void>;
   offline: boolean;
   storage: boolean;
@@ -106,12 +105,14 @@ export function Offline({
   waiting,
   last,
   retry,
+  syncBusy,
   refresh,
   offline,
   storage,
 }: Props) {
-  const [working, lock] = useState(false),
+  const [editing, lock] = useState(false),
     [err, error] = useState("");
+  const working = editing || syncBusy;
   const item = waiting.find((v) => v.id === route[1]);
   async function run(fn: () => Promise<void>) {
     if (working) return;
@@ -125,17 +126,22 @@ export function Offline({
       lock(false);
     }
   }
+  const install = (
+    <InstallHelp storage={storage} offline={offline} syncBusy={syncBusy} />
+  );
   return (
     <div className="grid">
-      {route[1] === "install" && <InstallHelp />}
+      {route[1] === "install" && install}
       <section className="card">
         <Heading title="Sync on this device">
           <button
             className="button compact"
+            aria-label="Retry"
+            aria-busy={syncBusy}
             disabled={working}
             onClick={() => run(retry)}
           >
-            Retry
+            {syncBusy ? "Syncing…" : "Retry"}
           </button>
         </Heading>
         <Pair name="Connection" value={offline ? "Offline" : "Online"} />
@@ -186,7 +192,7 @@ export function Offline({
           <Link to="sync/install">Installation help</Link>
         )}
       </section>
-      {route[1] !== "install" && <InstallHelp />}
+      {route[1] !== "install" && install}
       {item && (
         <Dialog title={label(item)} close={() => back("sync")}>
           <div className="fields">
@@ -204,6 +210,7 @@ export function Offline({
                   Replace pending photo
                   <input
                     type="file"
+                    disabled={working}
                     accept="image/*"
                     onChange={(e) => {
                       const photo = e.target.files?.[0];

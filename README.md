@@ -16,6 +16,12 @@ curl --retry 10 --retry-connrefused -f "$ORIGIN/api"
 ```
 Choose either manual setup with `cat "$FIN_ROOT/config/setup"` and the exact origin above, or automated setup with `npx playwright install --with-deps chromium webkit && npx playwright test`. Tests create a random owner and spend synthetic money. Use a new database for each run. Stop the app with your shell's foreground job control and stop the disposable database with `docker stop fin-test`. Rebuild after UI changes. Run the API from repository root for migrations and static assets.
 
+### Test offline purchases across devices
+
+After the production build and browser installation, run `npx playwright test tests/devices.spec.ts --workers=1` for the two directions alone. The full `npx playwright test` command also runs them. Each direction creates its own disposable PostgreSQL 17 container, temporary files and loopback HTTPS server. It uses Docker, OpenSSL, Node and the installed Chromium and WebKit engines. No owner credentials, production configuration or external site are needed.
+
+The test simulates 12 days remaining in the current financial month, signs in three separate browser sessions and queues one MWK 12,500 purchase. It checks the other phone and desktop after two failed replies, retries and an API restart. It also exercises offline file repair. Screenshots are written under the ignored `test-results/` folder. For physical installation checks use the [iPhone 13 and Redmi 12C checklist](docs/PHONE-ACCEPTANCE.md).
+
 ## Ubuntu 24.04 LTS deployment guide
 For an authorized future installation, use Docker Engine and Compose v2 from [Docker's Ubuntu repository](https://docs.docker.com/engine/install/ubuntu/). Use a dedicated VM, patch it, restrict SSH to administrators with keys and permit public TCP 443 only for the application. Point the domain A record and any AAAA record directly to this host. Caddy needs outbound ACME access and inbound TLS-ALPN validation. Check time sync, local disk capacity and that UID 10001 is reserved. These instructions assume rootful Docker and the default data path.
 
@@ -31,7 +37,7 @@ sudo docker compose up -d --build
 sudo docker compose ps
 sudo cat /var/lib/fin/config/setup
 ```
-Set DOMAIN to the bare DNS name. Use hex for the database password. If changing FIN_ROOT pass the same absolute dedicated path to the installer with sudo env. The installer requires 1 GiB free and preserves existing files. PostgreSQL initializes its directory on first launch. The app applies numbered SQL migrations under a transaction lock. Wait for startup before reading the code. Visit the HTTPS site, create the owner with a unique 12–256 character password, confirm defaults, add cash and set the annual target. The setup code disappears after use. On iPhone use Safari over HTTPS and Share → Add to Home Screen for a shortcut. Visit online once to install the offline shell. After signing in, confirm the local account list is current before travelling offline.
+Set DOMAIN to the bare DNS name. Use hex for the database password. If changing FIN_ROOT pass the same absolute dedicated path to the installer with sudo env. The installer requires 1 GiB free and preserves existing files. PostgreSQL initializes its directory on first launch. The app applies numbered SQL migrations under a transaction lock. Wait for startup before reading the code. Visit the HTTPS site, create the owner with a unique 12–256 character password, confirm defaults, add cash and set the annual target. The setup code disappears after use. Follow the [phone installation steps](docs/PHONE-ACCEPTANCE.md) in Safari on iPhone 13 or Chrome on Redmi 12C. Sign in from the installed icon while online. In **More → Sync → Installation help**, confirm **Ready on this device** and test a fresh offline launch.
 
 ## Operations
 - **Recovery** — Restrict VM access. In Bash run `sudo -v`, then `read -rs -p 'New password ' pw`, then `printf '%s' "$pw" | sudo docker compose exec -T app node apps/api/server.ts --recover` and `unset pw`. Use 12–256 characters without trailing whitespace. This invalidates existing sessions. For local use pipe to node directly.
