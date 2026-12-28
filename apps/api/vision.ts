@@ -1,6 +1,6 @@
 import { analyze } from "../../packages/domain/debt.ts";
 import { review } from "../../packages/domain/items.ts";
-import { exchange, responseText } from "./transport.ts";
+import { chat, exchange, responseText } from "./transport.ts";
 import { provider } from "./provider.ts";
 import type postgres from "postgres";
 import sharp from "sharp";
@@ -28,6 +28,7 @@ export async function processImage(
   sql: postgres.Sql,
   data: Buffer,
   loan = false,
+  send = exchange,
 ) {
   const { url, model, key } = await provider(sql, loan);
   if (!model || !key) throw Error();
@@ -42,10 +43,11 @@ export async function processImage(
     .jpeg()
     .toBuffer();
   await sql`update providers set requests=requests+1`;
-  const response = await exchange(url, key, {
+  const response = await chat(
+    url,
+    key,
     model,
-    max_tokens: 4096,
-    messages: [
+    [
       {
         role: "system",
         content: loan
@@ -64,7 +66,9 @@ export async function processImage(
         ],
       },
     ],
-  });
+    false,
+    send,
+  );
   const text = responseText(response);
   return loan ? loanSuggestion(text) : suggestion(text);
 }

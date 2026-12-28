@@ -25,6 +25,7 @@ import { randomInt } from "node:crypto";
 import sharp from "sharp";
 import {
   endpoints,
+  chat as complete,
   exchange,
   ProviderError,
   responseText,
@@ -117,14 +118,15 @@ export async function proof(
   key: string,
   model: string,
   send = exchange,
+  total = String(randomInt(10100, 99999)),
 ) {
-  const total = String(randomInt(10100, 99999));
   const image = await testReceipt(total);
   const output = responseText(
-    await send(url, key, {
+    await complete(
+      url,
+      key,
       model,
-      max_tokens: 256,
-      messages: [
+      [
         {
           role: "user",
           content: [
@@ -141,7 +143,9 @@ export async function proof(
           ],
         },
       ],
-    }),
+      true,
+      send,
+    ),
   );
   if (output !== total)
     throw new ProviderError(

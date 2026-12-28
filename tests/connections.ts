@@ -4,6 +4,8 @@ import { TOTP } from "otpauth";
 import { candidate, provider, proof } from "../apps/api/provider.ts";
 import { enroll, finishRecovery, resetLink } from "../apps/api/recovery.ts";
 import postgres from "postgres";
+import { testReceipt } from "../apps/api/provider.ts";
+import { processImage } from "../apps/api/vision.ts";
 export async function verifyConnections(password: string) {
   const url = process.env.DATABASE_URL!;
   if (
@@ -66,6 +68,63 @@ export async function verifyConnections(password: string) {
       ),
     );
     assert(sawImage);
+    const model = "gpt-6-luna";
+    const mock = async (_url: string, _key: string, body?: object) => {
+      if (!body) return { data: [{ id: model }] };
+      if ("max_tokens" in body) throw Error("legacy limit");
+      const b = body as Record<string, unknown>;
+      assert.equal(b.store, false);
+      assert.equal(b.reasoning_effort, "low");
+      const image = JSON.stringify(b.messages);
+      const activation = image.includes("data:image/png;base64,");
+      assert.equal(b.max_completion_tokens, activation ? 2048 : 8192);
+      if (!activation) assert(image.includes("data:image/jpeg;base64,"));
+      const content = activation
+        ? "12345"
+        : JSON.stringify(
+            image.includes("loan values")
+              ? {
+                  currency: "MWK",
+                  lender: "Demo",
+                  principal: "10000",
+                  proceeds: "10000",
+                  terms: "One year",
+                  disbursed: "2026-01-01",
+                  schedule: "2027-01-01 11000",
+                }
+              : {
+                  currency: "MWK",
+                  merchant: "Demo",
+                  date: "2026-12-28",
+                  total: "12345",
+                  items: [],
+                },
+          );
+      return { choices: [{ message: { content } }] };
+    };
+    const count = async () => (await sql`select count(*) n from journal`)[0].n;
+    const before = await count();
+    await candidate(
+      sql,
+      { ...first, name: "OpenAI", model, loan: model },
+      mock,
+      (u, k, m, s) => proof(u, k, m, s, "12345"),
+    );
+    const fixture = await testReceipt("12345");
+    assert.equal(
+      ((await processImage(sql, fixture, false, mock)) as { merchant: string })
+        .merchant,
+      "Demo",
+    );
+    assert.equal(
+      ((await processImage(sql, fixture, true, mock)) as { lender: string })
+        .lender,
+      "Demo",
+    );
+    assert.equal(await count(), before);
+    console.log(
+      "OpenAI activation, receipt and loan schemas passed without a ledger write",
+    );
     let mail = "";
     const send = async (
       _recipient: string,

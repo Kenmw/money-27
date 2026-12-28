@@ -1,3 +1,7 @@
+## Staging OpenAI compatibility fix from 5ca42c7
+
+OpenAI Chat Completions now uses max_completion_tokens and store=false. Retry only an explicit rejection of reasoning_effort without that option. Short safe provider errors exclude response text. Run security.test.ts and the synthetic activation, receipt and loan fixtures in the restricted-role CI test. Live proof requires the owner to retry activation. No schema change.
+
 # Milestone 1 • local vertical slice
 Base origin/main 41756f6 contained FIN-CODEX.md only. No production deployment, remote writes, financial data or external integrations.
 

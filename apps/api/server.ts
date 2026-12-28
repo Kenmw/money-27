@@ -266,8 +266,10 @@ app.post(
     if (!(await valid(req.headers.cookie))) return res.code(401).send({});
     try {
       return await processImage(sql, req.body as Buffer, true);
-    } catch {
-      return res.code(422).send({});
+    } catch (e) {
+      return res
+        .code(422)
+        .send(e instanceof ProviderError ? { error: e.message } : {});
     }
   },
 );
@@ -281,8 +283,10 @@ app.post(
     if (!(await valid(req.headers.cookie))) return res.code(401).send({});
     try {
       return await processImage(sql, req.body as Buffer);
-    } catch {
-      return res.code(422).send({});
+    } catch (e) {
+      return res
+        .code(422)
+        .send(e instanceof ProviderError ? { error: e.message } : {});
     }
   },
 );

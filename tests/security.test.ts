@@ -4,6 +4,41 @@ import { TOTP } from "otpauth";
 import { step } from "../apps/api/recovery.ts";
 import { publicIP, endpoints, exchange } from "../apps/api/transport.ts";
 import { supported } from "../apps/api/provider.ts";
+import { chat, providerFailure } from "../apps/api/transport.ts";
+test("Provider parameters, safe rejection and narrow effort fallback", async () => {
+  const raw = JSON.stringify({
+    error: {
+      param: "reasoning_effort",
+      code: "unsupported_value",
+      message: "PRIVATE",
+    },
+  });
+  assert.doesNotMatch(providerFailure(400, raw).message, /PRIVATE/);
+  let calls = 0;
+  await chat(
+    endpoints("OpenAI").chat,
+    "fixture",
+    "gpt-6-luna",
+    [],
+    true,
+    async (_u, _k, b) => {
+      calls++;
+      assert(b && !("max_tokens" in b));
+      if ("reasoning_effort" in b) throw providerFailure(400, raw);
+      assert.equal((b as { store: boolean }).store, false);
+    },
+  );
+  assert.equal(calls, 2);
+  await chat(
+    endpoints("OpenRouter").chat,
+    "fixture",
+    "model",
+    [],
+    false,
+    async (_u, _k, b) =>
+      assert.deepEqual(b, { model: "model", messages: [], max_tokens: 4096 }),
+  );
+});
 test("Current OTP only once and never after the accepted window", () => {
   const otp = new TOTP(),
     time = Date.now(),
