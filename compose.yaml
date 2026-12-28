@@ -12,6 +12,13 @@ services:
       test: ["CMD","pg_isready","-U","fin"]
       interval: 5s
       retries: 20
+  migrate:
+    profiles: ["maintenance"]
+    build: .
+    command: ["node","apps/api/migrate.ts"]
+    environment:
+      DATABASE_URL: postgres://fin:${POSTGRES_PASSWORD}@db/fin
+      FIN_APP_PASSWORD: ${FIN_APP_PASSWORD:?required}
   app:
     build: .
     restart: unless-stopped
@@ -19,7 +26,8 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://fin:${POSTGRES_PASSWORD}@db/fin
+      DATABASE_URL: postgres://fin_app:${FIN_APP_PASSWORD:?required}@db/fin
+      TRUST_PROXY: 'true'
       ORIGIN: https://${DOMAIN:?required}
       HOST: 0.0.0.0
       VISION_URL: ${VISION_URL:-}

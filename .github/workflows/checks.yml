@@ -28,6 +28,7 @@ jobs:
       - run: |
           sh infra/install.sh
           sh infra/install.sh
+          node apps/api/migrate.ts
           npm start &
           curl --retry 10 --retry-connrefused --fail "$ORIGIN/api"
           npx playwright test

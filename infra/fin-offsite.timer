@@ -1,0 +1,7 @@
+[Unit]
+Description=Fin weekly encrypted copy
+[Timer]
+OnCalendar=Sun *-*-* 03:45:00 Africa/Blantyre
+Unit=fin-recovery@offsite.service
+[Install]
+WantedBy=timers.target

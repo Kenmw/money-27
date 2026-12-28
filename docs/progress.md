@@ -90,3 +90,6 @@ Disposable PostgreSQL 17 passed `sh infra/install.sh` twice, `npm run lint`, `np
 ## Offline sync checkpoint · 28 December 2026
 
 [Fin checks on `dc20e07`](https://github.com/Kenmw/money-27/actions/runs/52203105916) passed. Added offline readiness and file repair, guarded Retry through refresh, handled unreadable queues and exercised phone-to-phone sync over loopback HTTPS. The final disposable PostgreSQL 17 run passed `sh infra/install.sh` twice, `npm run lint`, `npm run check`, `npm test` (14/14), `npm run build`, `node apps/api/server.ts`, `npx playwright test` (3/3 in 1.6 minutes) and `bash tests/recovery.sh`. The temporary services stopped. Work paused at the owner's request. Check the new commit's GitHub Actions result next, then follow the [physical phone checklist](PHONE-ACCEPTANCE.md). See [HANDOFF.md](../HANDOFF.md) for remaining limitations.
+
+## Core RC · isolated baseline
+Based on 50853da. Local lint, types, formatting, 14 unit tests and build passed. A separate memory-limited Node container on staging reproduced 14 tests and both asset names. The release now requires an explicit migration, a dedicated runtime database login and a verified backup before upgrade. Test restore uses a disposable PostgreSQL container. Next gate is the worksheet and security regression run.

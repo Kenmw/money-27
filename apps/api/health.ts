@@ -26,7 +26,21 @@ export function health(root = process.env.FIN_ROOT!) {
   if (legacyFailure > success && legacyFailure > verified)
     warnings.push("Recovery job failed");
   if (!success) warnings.push("No backup recorded");
-  else if (Date.now() - Date.parse(success) > 8 * 86400000)
+  else if (Date.now() - Date.parse(success) > 36 * 3600000)
     warnings.push("Backup overdue");
-  return { usage, success, verified, failed, warning: warnings.join(" · ") };
+  const offsite = timestamp("offsite"),
+    copyFailed = timestamp("offsite-failed");
+  if (copyFailed > offsite) warnings.push("Off-site copy failed");
+  if (!offsite || Date.now() - Date.parse(offsite) > 8 * 86400000)
+    warnings.push("Off-site copy unverified");
+  if (!verified || Date.now() - Date.parse(verified) > 32 * 86400000)
+    warnings.push("Restore drill due");
+  return {
+    offsite,
+    usage,
+    success,
+    verified,
+    failed,
+    warning: warnings.join(" · "),
+  };
 }

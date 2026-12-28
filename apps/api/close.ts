@@ -1,7 +1,7 @@
 import { sql } from "./db.ts";
 import { period, today } from "../../packages/domain/index.ts";
 import { csv, workbook } from "../../packages/domain/export.ts";
-import { rename, writeFile } from "node:fs/promises";
+import { rename, writeFile, access } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 export async function closeReports() {
   const { start } = period(today());
@@ -10,6 +10,23 @@ export async function closeReports() {
   for (const { first } of months) {
     const { end } = period(first);
     const path = process.env.FIN_ROOT + "/reports/" + first;
+    // Closed reports stay immutable unless a deliberate reopening allows a correction.
+    const exists = async (ext: string) =>
+      access(path + "." + ext).then(
+        () => true,
+        () => false,
+      );
+    if (
+      (await exists("csv")) &&
+      (await exists("xlsx")) &&
+      !(
+        await sql`select from reopenings where start=${first} and created>now()-interval '1 hour'`
+      ).length &&
+      (Date.parse(start) - Date.parse(first) > 32 * 86400000 ||
+        Number(today().slice(-2)) >= 28 ||
+        Number(today().slice(-2)) < 25)
+    )
+      continue;
     const data = await sql.begin(
       "isolation level repeatable read read only",
       async (t) => {

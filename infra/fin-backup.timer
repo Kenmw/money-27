@@ -1,7 +1,7 @@
 [Unit]
 Description=Fin backup
 [Timer]
-OnCalendar=Mon *-*-* 03:00:00 Africa/Blantyre
+OnCalendar=*-*-* 03:00:00 Africa/Blantyre
 Unit=fin-recovery@backup.service
 Persistent=true
 [Install]

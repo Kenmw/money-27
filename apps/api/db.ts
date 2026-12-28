@@ -6,20 +6,15 @@ import { Decimal } from "decimal.js";
 import { metrics } from "../../packages/domain/budget.ts";
 import { post } from "./ledger.ts";
 import postgres from "postgres";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { period, today, amount } from "../../packages/domain/index.ts";
 if (!process.env.DATABASE_URL) throw Error("Set DATABASE_URL");
 export const sql = postgres(process.env.DATABASE_URL, { onnotice: () => {} });
-await sql.begin(async (tx) => {
-  await tx`select pg_advisory_xact_lock(27001)`;
-  await tx`create table if not exists migrations(name text primary key)`;
-  for (const name of readdirSync("migrations").sort()) {
-    if (!(await tx`select from migrations where name=${name}`).length) {
-      await tx.unsafe(readFileSync("migrations/" + name, "utf8"));
-      await tx`insert into migrations values(${name})`;
-    }
-  }
-});
+const schema = await sql`select name from migrations order by name`;
+if (
+  schema.map((x) => x.name).join() !== readdirSync("migrations").sort().join()
+)
+  throw Error("An explicit database migration is required");
 export async function dashboard() {
   const date = today(),
     p = period(date);
