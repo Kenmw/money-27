@@ -64,3 +64,19 @@ Final local checks used sh infra/install.sh, npm run lint, npm run check, npm te
 Reproduced a recurring deposit remaining confirmed after reversal. The dashboard now ignores reversed confirmations and accepts a replacement only for the active template's account and income line. Transfer reversals lock the goal account and reject a reversal that would make its saved amount negative. Backup and restore failures now have independent status markers so one successful job cannot clear the other's warning. Previously written generic failure markers keep their old behavior.
 
 Local checks passed with `npm run lint`, `npm run check`, `npm test` (10 tests), `npm run build`, `npx playwright test` (one combined PostgreSQL and Chromium/WebKit scenario), `bash -n infra/backup.sh`, `docker compose config -q` with placeholders and `bash tests/recovery.sh` against a disposable database. A separate missing-repository test produced the expected verification failure marker. The encrypted local restore matched file hashes, balances and migration names. Live staging and external services remain unverified. Next check these changes on the isolated Ubuntu staging setup described above.
+
+## Fin design review
+
+[Eight desktop and phone mockup boards](mockups/README.md) cover the daily allowance, budget overruns, quick expense entry, receipt review, activity, goals, reports and dark mode. All figures are fictional. The editable, offline prototype is packaged separately from the repository. The app, database and deployment configuration are unchanged.
+
+- The standalone design checks ran with `node qa.cjs file:///workspace/Fin-mockups/source/index.html` and `node viewer-test.cjs` in the design workspace. Chromium and WebKit passed 1,320 layout checks and 300 interactions across 22 viewport sizes, including light and dark themes, validation and retry paths. The offline viewer loaded without external requests in both engines at desktop and phone sizes.
+- Local app checks passed with `npm ci --no-audit --no-fund --cache /workspace/scratch/npm --fetch-retries=1`, `npm run lint`, `npm run check`, `npm test` (10 tests) and `npm run build`. With an isolated data root and disposable PostgreSQL 17, `sh infra/install.sh` ran twice, `node apps/api/server.ts` served the app, `npx playwright test` passed the combined Chromium and WebKit scenario and `bash tests/recovery.sh` verified the local restore. The app and test database were stopped afterward.
+- Next, review the allowance and one-handed expense flow before implementing the design. Physical iPhone Safari, staging and production remain unverified.
+
+## Site map for desktop, iPhone 13 and Redmi 12C
+
+[Proposed site map](FIN-SITE-MAP.md) and [navigation diagram](fin-navigation.png) connect the mockups to 62 proposed screens, actions and states across 12 sections. This is planning work only. No application routes, data, migrations, device installations or deployments changed.
+
+- Checked the mockup in WebKit and Chromium with simulated phone sizes and insets. Save can intrude on the gesture area, the shortest screens can cover keypad controls and landscape can select the desktop layout. A review of `apps/web/main.tsx` found that returning with an empty local queue can skip the server refresh after another device posts.
+- Local checks passed on disposable PostgreSQL 17 with `sh infra/install.sh` twice, `npm run lint`, `npm run check`, `npm test` (10 tests), `npm run build`, `node apps/api/server.ts`, `npx playwright test` (one combined scenario) and `bash tests/recovery.sh`. The local API and temporary container were stopped. The site map was checked separately for route uniqueness, link targets and legibility.
+- Next, implement the shell and phone entry flow with a visible local sync state. Verify one purchase across both installed phones and desktop, including expired sessions and attachment retries. Real-device installation, HTTPS staging and live services remain unverified.
