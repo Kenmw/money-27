@@ -67,8 +67,9 @@ export async function allocatePost(
   settle = false,
   part?: string,
 ) {
+  await t`select pg_advisory_xact_lock(hashtextextended(${entry},27005))`;
   const [j] =
-    await t`select kind,attributed::text from journal where id=${entry} and reversal is null for update`;
+    await t`select kind,attributed::text from journal where id=${entry} and reversal is null`;
   const [i] =
     await t`select *,start::text as first from plan_items where id=${item} and not skipped for update`;
   if (

@@ -87,6 +87,7 @@ export async function post(sql: postgres.Sql, b: Record<string, string>) {
     if ((await t`select from journal where id=${id}`).length)
       throw new Conflict({ id });
     if (action === "reverse") {
+      await t`select pg_advisory_xact_lock(hashtextextended(${b.entry},27005))`;
       const [orig] =
         await t`select * from journal where id=${b.entry} and reversal is null and kind<>'Opening'`;
       if (!orig) throw Error();
