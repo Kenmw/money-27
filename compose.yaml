@@ -1,7 +1,10 @@
 name: fin
 services:
   db:
-    image: postgres:17-alpine
+    image: fin-db:${FIN_TAG:-local}
+    build:
+      context: .
+      dockerfile: infra/db.Dockerfile
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
@@ -14,12 +17,14 @@ services:
       retries: 20
   migrate:
     profiles: ["maintenance"]
+    image: fin-app:${FIN_TAG:-local}
     build: .
     command: ["node","apps/api/migrate.ts"]
     environment:
       DATABASE_URL: postgres://fin:${POSTGRES_PASSWORD}@db/fin
       FIN_APP_PASSWORD: ${FIN_APP_PASSWORD:?required}
   app:
+    image: fin-app:${FIN_TAG:-local}
     build: .
     restart: unless-stopped
     depends_on:
@@ -48,7 +53,10 @@ services:
       - ${FIN_ROOT:-/var/lib/fin}/logs:/data/logs
       - ${FIN_ROOT:-/var/lib/fin}/tmp:/data/tmp
   proxy:
-    image: caddy:2-alpine
+    image: fin-proxy:${FIN_TAG:-local}
+    build:
+      context: .
+      dockerfile: infra/proxy.Dockerfile
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN}

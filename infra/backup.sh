@@ -79,7 +79,11 @@ verify)
     test -z "$(find "$target$root" -type f -print -quit)"
   fi
   if [[ ${FIN_LOCAL_TEST:-} != 1 ]]; then test -s "$target/staging/compose.env"; fi
-  container=$(docker run -d --rm --network none --tmpfs /var/lib/postgresql/data -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
+  restore_image=postgres:17-alpine
+  if [[ ${FIN_LOCAL_TEST:-} != 1 ]]; then
+    restore_image=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q db)")
+  fi
+  container=$(docker run -d --rm --network none --tmpfs /var/lib/postgresql/data -e POSTGRES_HOST_AUTH_METHOD=trust "$restore_image")
   for i in {1..60};do
     docker exec "$container" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
     sleep 1

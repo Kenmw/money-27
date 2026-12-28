@@ -57,15 +57,36 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Build release images
+        run: |
+          docker build --label org.opencontainers.image.revision="$GITHUB_SHA" -t fin-app:"$GITHUB_SHA" .
+          docker build --label org.opencontainers.image.revision="$GITHUB_SHA" -f infra/db.Dockerfile -t fin-db:"$GITHUB_SHA" .
+          docker build --label org.opencontainers.image.revision="$GITHUB_SHA" -f infra/proxy.Dockerfile -t fin-proxy:"$GITHUB_SHA" .
       - name: Scan final application, proxy and database images
         run: |
-          docker build -t fin-review:rc .
           mkdir -p "$RUNNER_TEMP/scans" "$RUNNER_TEMP/cache"
           result=0
-          for image in fin-review:rc postgres:17-alpine caddy:2-alpine; do
+          for name in fin-app fin-db fin-proxy; do
+            image="$name:$GITHUB_SHA"
             echo "Scanning $image"
-            if [ "$image" != "fin-review:rc" ]; then docker pull "$image"; fi
+            docker image inspect --format '{{.Id}}' "$image"
             docker save "$image" -o "$RUNNER_TEMP/scans/image.tar"
             docker run --rm -v "$RUNNER_TEMP/scans:/scan:ro" -v "$RUNNER_TEMP/cache:/root/.cache" aquasec/trivy:latest image --scanners vuln --input /scan/image.tar --no-progress --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 || result=1
           done
           exit "$result"
+      - name: Smoke test patched services and package exact images
+        run: |
+          docker run --rm -e DOMAIN=localhost -v "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" "fin-proxy:$GITHUB_SHA" caddy validate --config /etc/caddy/Caddyfile
+          docker run -d --network none --name db-check -e POSTGRES_HOST_AUTH_METHOD=trust "fin-db:$GITHUB_SHA"
+          for i in {1..30}; do docker exec db-check pg_isready -h 127.0.0.1 -U postgres && break || sleep 1; done
+          docker exec db-check psql -h 127.0.0.1 -U postgres -c 'select 1'
+          docker save "fin-app:$GITHUB_SHA" "fin-db:$GITHUB_SHA" "fin-proxy:$GITHUB_SHA" | gzip -1 > "$RUNNER_TEMP/fin.tar.gz"
+          sha256sum "$RUNNER_TEMP/fin.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/fin-core-rc1'
+        with:
+          name: fin-staging-${{ github.sha }}
+          path: ${{ runner.temp }}/fin.tar.gz
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
