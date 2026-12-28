@@ -30,7 +30,7 @@ try {
       await tx`grant usage on all sequences in schema public to fin_app`;
       await tx`grant insert on journal,postings,request_versions,receipts,receipt_lines,repayments,allocations,budget_requests,reopenings,budget_versions,debts_history,alerts to fin_app`;
       await tx`grant insert,update on accounts,goals,cards,owner,budgets,forecasts,recurring,confirmations,categories,loans to fin_app`;
-      await tx`grant insert,update,delete on sessions,providers to fin_app`;
+      await tx`grant insert,update,delete on sessions,providers,recovery,recovery_challenges to fin_app`;
     }
   });
 } catch {

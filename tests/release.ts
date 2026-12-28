@@ -1,4 +1,5 @@
 // Disposable, loopback-only release exercise. Never accept an existing installation.
+import { verifyConnections } from "./connections.ts";
 import { chromium, expect, request } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -183,5 +184,8 @@ try {
   await browser.close();
 }
 await write("logout");
+expect((await client.get("/report/csv")).status()).toBe(401);
+expect((await auth(password)).ok()).toBeTruthy();
+await verifyConnections(password);
 expect((await client.get("/report/csv")).status()).toBe(401);
 await client.dispose();

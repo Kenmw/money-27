@@ -97,3 +97,5 @@ Based on 50853da. Local lint, types, formatting, 14 unit tests and build passed.
 CI 52285849650 passed at d5504e2. A staging restore found an empty file manifest. The verifier now requires an empty restored file tree in this case and checks for the encrypted environment file on host backups.
 
 The pre-upgrade restore succeeded with a fresh PostgreSQL container and HTTPS returned 200. Added migration 015, named worksheet, reviewed recurrence and savings rules, posting allocations and offline descriptions. Run restricted-role release checks separately from the existing flow. Do not use real financial records.
+
+CI 52287961296 passed at 47b0955. A first restricted-role test caught a journal lock that required UPDATE. Advisory transaction locks now serialize links and reversals while keeping the runtime role append-only for journal and postings. Added TOTP with verified mail and one-use reset links, and candidate provider verification using synthetic receipt images. Mail and provider tests use injected fixtures. Live credentials are not part of CI.

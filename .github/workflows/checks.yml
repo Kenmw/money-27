@@ -39,7 +39,8 @@ jobs:
           export FIN_APP_PASSWORD=$(openssl rand -hex 32)
           sh infra/install.sh
           DATABASE_URL=postgres://postgres@127.0.0.1:5438/finrc node apps/api/migrate.ts
-          DATABASE_URL="postgres://fin_app:$FIN_APP_PASSWORD@127.0.0.1:5438/finrc" node apps/api/server.ts &
+          export DATABASE_URL="postgres://fin_app:$FIN_APP_PASSWORD@127.0.0.1:5438/finrc"
+          node apps/api/server.ts &
           curl --retry 10 --retry-connrefused --fail "$ORIGIN/api"
           node tests/release.ts
       - name: Isolated recovery drill

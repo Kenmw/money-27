@@ -36,6 +36,7 @@ export type State = LedgerData & {
     usage: number;
     success: string;
     verified: string;
+    offsite: string;
     failed: string;
     warning: string;
   };
@@ -43,9 +44,13 @@ export type State = LedgerData & {
   provider?: {
     name: string;
     model: string;
-    endpoint: string;
+    loan_model: string;
+    verified?: string;
+    tests: number;
     requests: number;
   };
+  recoveryEnabled: boolean;
+  mailReady: boolean;
   allowedHost?: string;
   alerts: { category: string; threshold: number }[];
   stats: ReturnType<typeof metrics>;

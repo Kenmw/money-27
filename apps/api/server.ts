@@ -1,3 +1,6 @@
+import { candidate } from "./provider.ts";
+import { ProviderError } from "./transport.ts";
+import { enroll, finishRecovery, resetLink } from "./recovery.ts";
 import { rollForward } from "./worksheet.ts";
 import { StalePlan } from "./planning.ts";
 import { Conflict } from "./ledger.ts";
@@ -39,6 +42,9 @@ if (process.argv.includes("--recover")) {
   await sql.begin(async (tx) => {
     await tx`update owner set password=${hash}`;
     await tx`delete from sessions`;
+    await tx`delete from recovery_challenges`;
+    if (process.argv.includes("--clear-authenticator"))
+      await tx`delete from recovery`;
   });
   await sql.end();
   process.exit();
@@ -56,7 +62,7 @@ app.addHook("onRequest", async (req, res) => {
   res
     .header(
       "Content-Security-Policy",
-      "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "default-src 'self'; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     )
     .header("Cache-Control", "no-store")
     .header("Referrer-Policy", "no-referrer")
@@ -117,7 +123,10 @@ app.post(
     }
     const id = key();
     await sql`delete from sessions where expires<=now()`;
-    await sql`insert into sessions values(${digest(id)},now()+interval '12 hours')`;
+    const verifiedHash = found?.password ?? (await owner()).password;
+    const [session] =
+      await sql`insert into sessions select ${digest(id)},now()+interval '12 hours' from owner where password=${verifiedHash} for share returning expires`;
+    if (!session) return res.code(401).send({});
     res.header("Set-Cookie", cookie(id));
     return {};
   },
@@ -243,7 +252,7 @@ app.post(
   async (req, res) => {
     if (!(await valid(req.headers.cookie))) return res.code(401).send({});
     try {
-      return await processImage(sql, req.body as Buffer, false, true);
+      return await processImage(sql, req.body as Buffer, true);
     } catch {
       return res.code(422).send({});
     }
@@ -264,14 +273,61 @@ app.post(
     }
   },
 );
-app.post("/test-provider", async (req, res) => {
-  if (!(await valid(req.headers.cookie))) return res.code(401).send({});
-  try {
-    return await processImage(sql, Buffer.alloc(0), true);
-  } catch {
-    return res.code(422).send({});
-  }
-});
+app.post(
+  "/ai",
+  { config: { rateLimit: { max: 8, timeWindow: "1 minute" } } },
+  async (req, res) => {
+    if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+    try {
+      const b = req.body as Record<string, string>;
+      if (!b || Object.values(b).some((x) => typeof x !== "string"))
+        throw Error();
+      return await candidate(sql, b);
+    } catch (e) {
+      return res.code(422).send({
+        error:
+          e instanceof ProviderError
+            ? e.message
+            : "Could not verify the provider. Existing settings kept.",
+      });
+    }
+  },
+);
+app.post(
+  "/recovery",
+  { config: { rateLimit: { max: 8, timeWindow: "1 minute" } } },
+  async (req, res) => {
+    try {
+      const b = req.body as Record<string, string>;
+      if (!b || Object.values(b).some((x) => typeof x !== "string"))
+        throw Error();
+      if (b.action === "request") {
+        void resetLink(sql).catch(() =>
+          console.error("Recovery delivery failed"),
+        );
+        return {};
+      }
+      if (
+        ["enroll", "verify"].includes(b.action) &&
+        !(await valid(req.headers.cookie))
+      )
+        return res.code(401).send({});
+      const session = token(req.headers.cookie);
+      if (b.action === "enroll") return await enroll(sql, b, session);
+      if (
+        ["verify", "reset"].includes(b.action) &&
+        (await finishRecovery(sql, b, session))
+      ) {
+        if (b.action === "reset")
+          res.header("Set-Cookie", cookie("") + "; Max-Age=0");
+        return {};
+      }
+    } catch {
+      /* Keep recovery errors generic. */
+    }
+    return res.code(400).send({});
+  },
+);
 app.post("/save", async (req, res) => {
   if (!(await valid(req.headers.cookie))) return res.code(401).send({});
   const b = req.body as Record<string, string>;

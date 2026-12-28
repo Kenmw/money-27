@@ -1,7 +1,8 @@
 import { readItems, worksheet } from "./worksheet.ts";
 import { commitmentMetrics } from "../../packages/domain/worksheet.ts";
 import { weeks } from "../../packages/domain/budget.ts";
-import { configure } from "./provider.ts";
+
+import { mailReady } from "./recovery.ts";
 import { health } from "./health.ts";
 import { analyze } from "../../packages/domain/debt.ts";
 import { allocate, reviseLimits } from "./planning.ts";
@@ -118,8 +119,10 @@ group by a.category,a.amount,a.quarters,q.n order by a.category,q.n`,
     worth,
     health: health(),
     provider: (
-      await sql`select name,endpoint,model,requests from providers`
+      await sql`select name,model,loan_model,requests,tests,verified from providers`
     )[0],
+    recoveryEnabled: !!(await sql`select from recovery`).length,
+    mailReady: mailReady(),
     allowedHost: process.env.VISION_HOST,
     vision: !!(
       process.env.VISION_URL &&
@@ -148,7 +151,7 @@ export async function save(b: Record<string, string>) {
     case "linkPlan":
       return worksheet(sql, b);
     case "provider":
-      return configure(sql, b);
+      throw Error("Use candidate validation");
     case "clearProvider":
       await sql`delete from providers`;
       return;

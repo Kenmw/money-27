@@ -17,7 +17,7 @@ import {
 } from "./ui.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { full } from "./finance.ts";
-import { headers } from "./queue.ts";
+import { Providers, RecoverySetup, Reset } from "./Connections.tsx";
 
 export function AccountForm({ form }: { form: Form }) {
   return form(
@@ -102,12 +102,7 @@ export function Welcome({
             {!s.setup && <Link to="login/help">Forgot your password?</Link>}
             {route[0] === "login" && route[1] === "help" && (
               <Dialog title="Password help" close={() => back("login")}>
-                <p className="explanation">
-                  Fin has one owner. Ask the server administrator to run the
-                  private password recovery procedure in the installation guide.
-                  A reset ends every session. Keep this device’s storage intact,
-                  then sign in again to send pending purchases.
-                </p>
+                <Reset />
               </Dialog>
             )}
           </>
@@ -169,7 +164,7 @@ export function Welcome({
                     <>
                       <p>
                         Your annual target covers the financial year from 25
-                        December. Set category limits after setup.
+                        December. Add individual monthly items after setup.
                       </p>
                       <Amount
                         name="annual"
@@ -289,7 +284,6 @@ export function Settings({
   s,
   route,
   form,
-  notify,
   mode,
   change,
   mask,
@@ -346,8 +340,8 @@ export function Settings({
             <Heading title="Security and privacy" />
             <p className="explanation">
               Hide figures before sharing your screen. Lock your device when you
-              step away. Sessions expire after 12 hours. Password recovery is
-              handled by the server administrator.
+              step away. Sessions expire after 12 hours. Recovery requires a
+              verified email and your authenticator, or a VM administrator.
             </p>
             <button className="button" onClick={mask}>
               <Icon name="EyeOff" />
@@ -358,75 +352,12 @@ export function Settings({
               in this browser until sent or discarded.
             </p>
             <Link to="sync">Check pending work</Link>
+            <RecoverySetup s={s} refresh={refresh} />
           </>
         ) : page === "ai" ? (
           <>
-            <Heading title="AI provider" />
-            <p className="explanation">
-              Processing is optional. Only an explicit request sends a document
-              copy. Check all suggestions before posting.
-            </p>
-            {s.provider && (
-              <>
-                <Pair name="Provider" value={s.provider.name} />
-                <Pair name="Model" value={s.provider.model} />
-                <Pair name="Requests" value={s.provider.requests} />
-              </>
-            )}
-            {!s.allowedHost ? (
-              <p>
-                Ask the administrator to set VISION_HOST to an approved HTTPS
-                host.
-              </p>
-            ) : (
-              <>
-                <Pair name="Approved host" value={s.allowedHost} />
-                {form(
-                  "provider",
-                  <>
-                    <Input name="name" label="Provider" />
-                    <Input name="url" label="Chat completions URL" type="url" />
-                    <Input name="model" label="Vision model" />
-                    <label>
-                      API key
-                      <input
-                        type="password"
-                        name="key"
-                        autoComplete="off"
-                        required
-                      />
-                    </label>
-                  </>,
-                  "Save encrypted configuration",
-                )}
-                <button
-                  className="button"
-                  onClick={async () => {
-                    if (
-                      !confirm(
-                        "Send a short test prompt? Provider fees may apply.",
-                      )
-                    )
-                      return;
-                    try {
-                      const r = await fetch("/test-provider", {
-                        method: "POST",
-                        headers,
-                        body: "{}",
-                      });
-                      notify(r.ok ? "Provider connected" : "Connection failed");
-                      await refresh();
-                    } catch {
-                      notify("Connection failed");
-                    }
-                  }}
-                >
-                  Test connection
-                </button>
-                {s.provider &&
-                  form("clearProvider", null, "Remove saved provider")}
-              </>
-            )}
+            <Providers s={s} refresh={refresh} />
+            {s.provider && form("clearProvider", null, "Remove saved provider")}
           </>
         ) : page === "storage" ? (
           <>
@@ -436,16 +367,18 @@ export function Settings({
             </p>
             <Pair name="Disk use" value={s.health.usage + "%"} />
             <Pair name="Last backup" value={time(s.health.success)} />
+            <Pair name="Off-site copy" value={time(s.health.offsite)} />
             <Pair name="Restore verified" value={time(s.health.verified)} />
             <Pair
               name="Last failure"
               value={s.health.failed ? time(s.health.failed) : "None recorded"}
             />
             <p className="explanation">
-              The optional host schedule runs Mondays at 03:00 Blantyre time.
-              The first day of each month is reserved for a separate restore
-              drill at 05:00. Check timer status on the server. Unsent entries
-              stay on the device.
+              The local backup schedule is daily at 03:00 Blantyre time.
+              Off-site copies require a configured weekly destination. The first
+              day of each month is reserved for a separate restore drill at
+              05:00. Check timer status on the server. Unsent entries stay on
+              the device.
             </p>
             <Link to="sync">Check this device</Link>
           </>
