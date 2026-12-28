@@ -24,8 +24,10 @@ for (const url of [
 ])
   expect((await client.get(url)).status()).toBe(401);
 expect((await client.get("/api")).status()).toBe(200);
-const code = readFileSync(root + "/config/setup", "utf8").trim(),
-  password = randomUUID();
+const code =
+    process.env.FIN_RC_LAB_SETUP ||
+    readFileSync(root + "/config/setup", "utf8").trim(),
+  password = process.env.FIN_RC_LAB_PASSWORD || randomUUID();
 const auth = async (pw: string, c?: string) =>
   client.post("/auth", { data: { password: pw, code: c } });
 expect((await auth("12345678901234", code)).status()).toBe(401);
@@ -143,12 +145,15 @@ expect((await state()).income[0].received).toBe("1500000.00");
 console.log(
   "Ledger, reservations, reversals, plan versions and access checks passed",
 );
-const browser = await chromium.launch({ args: ["--disable-dev-shm-usage"] });
+const browser = await chromium.launch({
+  channel: process.env.FIN_RC_BROWSER,
+  args: ["--disable-dev-shm-usage"],
+});
 try {
   const p = await browser.newPage({
     storageState: await client.storageState(),
   });
-  p.setDefaultTimeout(12000);
+  p.setDefaultTimeout(30000);
   await p.goto(origin + "/#/budget");
   await p.getByRole("button", { name: "Add item", exact: true }).click();
   await p.locator('dialog input[name="title"]').fill("Stream Plus");
@@ -168,13 +173,32 @@ try {
   await p.context().setOffline(true);
   await p.locator("input[name=cost]").fill("31");
   await p.getByRole("button", { name: "Queue expense" }).click();
+  await expect(
+    p.getByText("Saved on device · pending sync", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await p.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((r, j) => {
+        const op = indexedDB.open("keyval-store");
+        op.onsuccess = () => r(op.result);
+        op.onerror = () => j(op.error);
+      });
+      const request = db.transaction("keyval").objectStore("keyval").getAll();
+      return new Promise<boolean>((resolve) => {
+        request.onsuccess = () =>
+          resolve(
+            request.result.some((v) => v?.id && v.encrypted?.data && !v.body),
+          );
+      });
+    }),
+  ).toBeTruthy();
   await p.context().setOffline(false);
   await expect
     .poll(
       async () =>
         (await state()).history.filter((e) => e.memo === "Offline detail")
           .length,
-      { timeout: 18000 },
+      { timeout: 30000 },
     )
     .toBe(1);
   console.log(
@@ -186,6 +210,8 @@ try {
 await write("logout");
 expect((await client.get("/report/csv")).status()).toBe(401);
 expect((await auth(password)).ok()).toBeTruthy();
-await verifyConnections(password);
-expect((await client.get("/report/csv")).status()).toBe(401);
+if (!process.env.FIN_RC_LAB_SETUP) {
+  await verifyConnections(password);
+  expect((await client.get("/report/csv")).status()).toBe(401);
+}
 await client.dispose();

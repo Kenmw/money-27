@@ -1,4 +1,5 @@
 import { Decimal as D } from "decimal.js";
+import { commitmentMetrics } from "../../packages/domain/worksheet.ts";
 import { metrics } from "../../packages/domain/budget.ts";
 import type { State, Entry, Category } from "./model.ts";
 
@@ -141,6 +142,20 @@ export function periodView(s: State, start: string): State {
     m.income,
     sum(goals.map((g) => g.net)).toFixed(2),
   );
+  if (s.items.some((i) => !i.legacy && i.start === start)) {
+    Object.assign(
+      stats,
+      commitmentMetrics(
+        date,
+        s.items,
+        sum(
+          accounts.filter((a) => a.kind !== "Savings").map((a) => a.balance),
+        ).toFixed(2),
+        stats.spent,
+        sum(goals.map((g) => g.net)).toFixed(2),
+      ),
+    );
+  }
   return {
     ...s,
     accounts,

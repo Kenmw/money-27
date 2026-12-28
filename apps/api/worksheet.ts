@@ -149,6 +149,10 @@ export async function worksheet(sql: postgres.Sql, b: Row) {
         )
       )
         throw Error();
+      if (start < month()) {
+        await t`update plan_items set waived=true,version=version+1 where id=${old.id}`;
+        continue;
+      }
       const remove = row.remove === "yes";
       if (old) {
         const linked = (
@@ -205,7 +209,7 @@ export async function worksheet(sql: postgres.Sql, b: Row) {
 export async function readItems(sql: postgres.Sql) {
   const rows = await sql<
     PlanItem[]
-  >`select id,start::text,title,kind,category,line,goal,planned,due::text,template,rule,legacy,confirmed,version,actual,settled from item_status where not skipped order by start,due nulls last,title,id`;
+  >`select id,start::text,title,kind,category,line,goal,planned,due::text,template,rule,legacy,confirmed,version,actual,(settled or exists(select from plan_items where id=item_status.id and waived)) settled from item_status where not skipped order by start,due nulls last,title,id`;
   // Unmatched historic postings only consume legacy envelopes, never a named bill.
   const legacy = rows.filter((r) => r.legacy);
   if (legacy.length) {

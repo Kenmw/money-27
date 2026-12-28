@@ -6,7 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { get, set, del } from "idb-keyval";
+import { del } from "idb-keyval";
+import { saveChoices, readChoices } from "./privateStore.ts";
 import { type State, type Save } from "./model.ts";
 import {
   go,
@@ -182,7 +183,7 @@ function App() {
         const options = choices(data);
         keep(options);
         await readQueue();
-        await set("choices", options).catch(() => healthy(false));
+        await saveChoices(options).catch(() => healthy(false));
       } else {
         list([]);
         keep(undefined);
@@ -191,7 +192,7 @@ function App() {
     } catch {
       if (sequence.current !== request) return;
       setOffline(true);
-      const options = await get<Options>("choices").catch(() => undefined);
+      const options = await readChoices<Options>().catch(() => undefined);
       if (options && sequence.current === request) {
         keep(options);
         await readQueue();

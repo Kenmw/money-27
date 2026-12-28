@@ -1,4 +1,5 @@
 import { entries, set, del, get } from "idb-keyval";
+import { protect, unpack, type Envelope } from "./privateStore.ts";
 export type Pending = {
   id: string;
   body: string;
@@ -10,14 +11,16 @@ export type Pending = {
 };
 export const headers = { "X-Fin": "1", "Content-Type": "application/json" };
 export const pending = async () =>
-  (await entries<string, Pending>())
-    .filter(([k]) => k.startsWith("fin:"))
-    .map(([, v]) => v);
+  Promise.all(
+    (await entries<string, Pending | Envelope>())
+      .filter(([k]) => typeof k === "string" && k.startsWith("fin:"))
+      .map(async ([k, v]) => {
+        if (k !== "fin:" + v.id) throw Error("Unexpected pending id");
+        return unpack(v);
+      }),
+  );
 export async function queue(item: Pending) {
-  await set("fin:" + item.id, {
-    ...item,
-    photo: item.photo?.size ? item.photo : undefined,
-  });
+  await set("fin:" + item.id, await protect(item));
 }
 
 export async function resolve(item: Pending, keepBoth = false) {
@@ -86,8 +89,9 @@ export function sync(id?: string) {
     let status = 200;
     for (const candidate of await pending()) {
       if (id && id !== candidate.id) continue;
-      const item = await get<Pending>("fin:" + candidate.id);
-      if (!item) continue;
+      const stored = await get<Pending | Envelope>("fin:" + candidate.id);
+      if (!stored) continue;
+      const item = await unpack(stored);
       const code = await deliver(item);
       if (code && code !== 200) status = code;
       if (code === 401) break;

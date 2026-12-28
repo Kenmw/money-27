@@ -24,7 +24,7 @@ try {
     }
     if (password) {
       await tx`grant usage on schema public to fin_app`;
-      await tx`grant insert,update on plan_items,plan_templates to fin_app`;
+      await tx`grant insert,update on plan_items,plan_templates,login_window to fin_app`;
       await tx`grant insert on plan_requests,plan_revisions,plan_allocations to fin_app`;
       await tx`grant select on all tables in schema public to fin_app`;
       await tx`grant usage on all sequences in schema public to fin_app`;

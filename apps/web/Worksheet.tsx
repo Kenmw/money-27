@@ -700,6 +700,40 @@ export function Derived({ s, page }: { s: State; page: string }) {
           ))}
         </select>
       )}
+      {!weekly && (
+        <>
+          <Pair
+            name="Annual expenses"
+            value={full(
+              sum(
+                items
+                  .filter(
+                    (i) =>
+                      i.category &&
+                      i.start >= months[0] &&
+                      i.start < shiftMonth(months[0], 12),
+                  )
+                  .map((i) => i.planned),
+              ),
+            )}
+          />
+          <Pair
+            name="Annual income"
+            value={full(
+              sum(
+                items
+                  .filter(
+                    (i) =>
+                      i.line &&
+                      i.start >= months[0] &&
+                      i.start < shiftMonth(months[0], 12),
+                  )
+                  .map((i) => i.planned),
+              ),
+            )}
+          />
+        </>
+      )}
       {periods.map((w) => {
         const within = (d: string) => d >= w.start && d < w.end;
         const planned = (kind: string) =>

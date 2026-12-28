@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { get } from "idb-keyval";
+import { readChoices } from "./privateStore.ts";
 import type { Options } from "./Quick.tsx";
 import { Pair } from "./ui.tsx";
 
@@ -60,7 +60,7 @@ async function checkOffline(
   }
   if (!storage) return "storage";
   try {
-    const options = await get<Options>("choices");
+    const options = await readChoices<Options>();
     if (!options?.accounts?.length || !options?.categories?.length)
       return "choices";
   } catch {

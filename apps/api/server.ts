@@ -58,6 +58,7 @@ const app = Fastify({
     process.env.TRUST_PROXY === "true" ? (_addr, hop) => hop === 0 : false,
 });
 await app.register(rate, { global: false });
+const workingUploads = new Set<string>();
 app.addHook("onRequest", async (req, res) => {
   res
     .header(
@@ -78,8 +79,16 @@ app.addHook("onRequest", async (req, res) => {
           : "application/json"))
   )
     return res.code(403).send({});
-  if (req.url.startsWith("/receipt/") && !(await valid(req.headers.cookie)))
-    return res.code(401).send({});
+  if (req.url.startsWith("/receipt/")) {
+    if (!(await valid(req.headers.cookie))) return res.code(401).send({});
+    if (req.method === "POST") {
+      if (workingUploads.size >= 2) return res.code(429).send({});
+      workingUploads.add(req.id);
+      const release = () => workingUploads.delete(req.id);
+      res.raw.once("close", release);
+      res.raw.once("finish", release);
+    }
+  }
 });
 await app.register(files, { root: path.resolve("apps/web/dist") });
 const token = (cookie = "") =>
@@ -101,6 +110,10 @@ app.post(
   { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
   async (req, res) => {
     const { password, code } = (req.body ?? {}) as Record<string, string>;
+    // A single-owner account needs an aggregate limit across client addresses as well.
+    const [window] =
+      await sql`insert into login_window(since,attempts) values(now(),1) on conflict(id) do update set since=case when login_window.since<=now()-interval '1 minute' then now() else login_window.since end,attempts=case when login_window.since<=now()-interval '1 minute' then 1 else login_window.attempts+1 end returning attempts`;
+    if (window.attempts > 30) return res.code(429).send({});
     const found = await owner();
     if (
       typeof password !== "string" ||
