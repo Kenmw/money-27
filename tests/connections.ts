@@ -67,11 +67,34 @@ export async function verifyConnections(password: string) {
     );
     assert(sawImage);
     let mail = "";
-    const send = async (_recipient: string, message: string) => {
+    const send = async (
+      _recipient: string,
+      message: string,
+      sender?: string,
+    ) => {
+      assert.equal(sender, "abcdefghijklmnop");
       mail = message;
     };
     const [session] = await sql`select token from sessions limit 1`;
-    const params = { email: "owner@example.invalid", password };
+    const params = {
+      email: "fictional.fin.test@gmail.com",
+      password,
+      gmail: "abcd efgh ijkl mnop",
+    };
+    await assert.rejects(
+      enroll(
+        sql,
+        { ...params, email: "owner@example.invalid" },
+        session.token,
+        send,
+      ),
+    );
+    await assert.rejects(
+      enroll(sql, params, session.token, async () => {
+        throw Error();
+      }),
+    );
+    assert.equal((await sql`select from recovery_challenges`).length, 0);
     await assert.rejects(
       enroll(sql, { ...params, password: randomUUID() }, session.token, send),
     );
@@ -88,6 +111,10 @@ export async function verifyConnections(password: string) {
     assert(!(await finishRecovery(sql, b, "wrong session")));
     assert(await finishRecovery(sql, b, session.token));
     assert((await sql`select secret from recovery`)[0].secret !== setup.manual);
+    const [saved] = await sql`select sender_secret from recovery`;
+    assert(
+      saved.sender_secret && !saved.sender_secret.includes("abcdefghijklmnop"),
+    );
     await resetLink(sql, send);
     const challenge = () => mail.split("#reset=")[1].slice(0, 64);
     const reset = {

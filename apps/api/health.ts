@@ -31,12 +31,17 @@ export function health(root = process.env.FIN_ROOT!) {
   const offsite = timestamp("offsite"),
     copyFailed = timestamp("offsite-failed");
   if (copyFailed > offsite) warnings.push("Off-site copy failed");
-  if (!offsite || Date.now() - Date.parse(offsite) > 8 * 86400000)
+  const localOnly = !offsite && process.env.FIN_OFFSITE_DEFERRED === "true";
+  if (
+    !localOnly &&
+    (!offsite || Date.now() - Date.parse(offsite) > 8 * 86400000)
+  )
     warnings.push("Off-site copy unverified");
   if (!verified || Date.now() - Date.parse(verified) > 32 * 86400000)
     warnings.push("Restore drill due");
   return {
     offsite,
+    localOnly,
     usage,
     success,
     verified,

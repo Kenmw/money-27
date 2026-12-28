@@ -1,6 +1,6 @@
 import { candidate } from "./provider.ts";
 import { ProviderError } from "./transport.ts";
-import { enroll, finishRecovery, resetLink } from "./recovery.ts";
+import { enroll, finishRecovery, resetLink, replaceGmail } from "./recovery.ts";
 import { rollForward } from "./worksheet.ts";
 import { StalePlan } from "./planning.ts";
 import { Conflict } from "./ledger.ts";
@@ -321,11 +321,15 @@ app.post(
         return {};
       }
       if (
-        ["enroll", "verify"].includes(b.action) &&
+        ["enroll", "verify", "replaceGmail"].includes(b.action) &&
         !(await valid(req.headers.cookie))
       )
         return res.code(401).send({});
       const session = token(req.headers.cookie);
+      if (b.action === "replaceGmail") {
+        await replaceGmail(sql, b, session);
+        return {};
+      }
       if (b.action === "enroll") return await enroll(sql, b, session);
       if (
         ["verify", "reset"].includes(b.action) &&
@@ -371,6 +375,7 @@ await app.listen({
 async function tick() {
   try {
     await rollForward(sql);
+    await sql`delete from recovery_challenges where expires<=now()`;
     await closeReports();
   } catch {
     console.error("Monthly report generation failed");

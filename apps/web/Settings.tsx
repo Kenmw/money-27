@@ -367,7 +367,14 @@ export function Settings({
             </p>
             <Pair name="Disk use" value={s.health.usage + "%"} />
             <Pair name="Last backup" value={time(s.health.success)} />
-            <Pair name="Off-site copy" value={time(s.health.offsite)} />
+            <Pair
+              name="Off-site copy"
+              value={
+                s.health.localOnly
+                  ? "Deferred · local only"
+                  : time(s.health.offsite)
+              }
+            />
             <Pair name="Restore verified" value={time(s.health.verified)} />
             <Pair
               name="Last failure"

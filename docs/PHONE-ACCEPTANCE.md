@@ -1,5 +1,13 @@
 # Fin on iPhone 13 and Redmi 12C
 
+## Core RC review
+
+1. Sync pending work before updating. Sign in and check that mobile Home hides income, including recent salary. Verify Income and Budget still show it.
+2. Add a recurring K12,000 subscription in Month. Check that saving does not change cash. Record K14,000 once. Check the K2,000 overrun and reverse it to restore the reserve. Change only next month's occurrence.
+3. Confirm a savings reminder. Move K5,000 with a K400 fee. Check that only K400 appears as expenditure. Review Week, Quarter and Year.
+4. Add a description offline, reconnect, and verify a single copy on the second device. Try a failed receipt and manual entry. Keep pending data until synced.
+5. Under More → Settings check the Gmail setup, provider model picker and local restore timestamp. Use separate test credentials. Verify delivery only when ready. Never share OTPs, keys, links or financial screenshots.
+
 Use a private, authorized HTTPS test instance with fictional records. All three devices must use the same address and owner. The automated test's loopback address is accessible only on the machine running the tests. A GitHub branch URL opens the source code.
 
 ## Install and check each phone

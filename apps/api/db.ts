@@ -122,6 +122,9 @@ group by a.category,a.amount,a.quarters,q.n order by a.category,q.n`,
       await sql`select name,model,loan_model,requests,tests,verified from providers`
     )[0],
     recoveryEnabled: !!(await sql`select from recovery`).length,
+    gmailEnabled: !!(
+      await sql`select from recovery where sender_secret is not null`
+    ).length,
     mailReady: mailReady(),
     allowedHost: process.env.VISION_HOST,
     vision: !!(

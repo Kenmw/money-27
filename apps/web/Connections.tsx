@@ -187,13 +187,71 @@ export function RecoverySetup({ s, refresh }: Props) {
   const [data, set] = useState<Enrollment>(),
     [msg, say] = useState(""),
     [busy, wait] = useState(false);
+  const gmail = (
+    <label>
+      Gmail app password
+      <input
+        type="password"
+        name="gmail"
+        autoComplete="off"
+        required
+        maxLength={24}
+      />
+    </label>
+  );
   if (s.recoveryEnabled)
-    return <p>Recovery enabled · verified email and authenticator required.</p>;
-  if (!s.mailReady)
     return (
-      <p>
-        Email delivery is not configured. Administrator reset remains available.
-      </p>
+      <>
+        <p>Recovery enabled · verified email and authenticator required.</p>
+        {s.gmailEnabled && (
+          <details>
+            <summary>Replace Gmail app password</summary>
+            <form
+              className="fields"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                wait(true);
+                try {
+                  await call("/recovery", {
+                    ...(Object.fromEntries(new FormData(form)) as Record<
+                      string,
+                      string
+                    >),
+                    action: "replaceGmail",
+                  });
+                  say(
+                    "New app password verified. You can revoke the previous one in Google.",
+                  );
+                } catch {
+                  say(
+                    "Check your passwords and a fresh authenticator code. Previous settings kept.",
+                  );
+                } finally {
+                  form.reset();
+                  wait(false);
+                }
+              }}
+            >
+              {gmail}
+              <label>
+                Current Fin password
+                <input
+                  type="password"
+                  name="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <Otp />
+              <button className="button" disabled={busy}>
+                Send test and replace
+              </button>
+              <p role="status">{msg}</p>
+            </form>
+          </details>
+        )}
+      </>
     );
   return (
     <form
@@ -260,11 +318,32 @@ export function RecoverySetup({ s, refresh }: Props) {
       ) : (
         <>
           <label>
-            Recovery email
+            {s.mailReady ? "Recovery email" : "Recovery Gmail address"}
             <input type="email" name="email" autoComplete="email" required />
           </label>
+          {!s.mailReady && (
+            <>
+              <p>
+                Use a dedicated Gmail inbox with 2-Step Verification. Create a
+                separate{" "}
+                <a
+                  href="https://myaccount.google.com/apppasswords"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Google app password
+                </a>{" "}
+                for this test site. Keep your normal Google password private.
+              </p>
+              {gmail}
+              <p>
+                Begin enrollment sends a code to this same address. Fin encrypts
+                the app password for sending recovery links.
+              </p>
+            </>
+          )}
           <label>
-            Current password
+            Current Fin password
             <input
               type="password"
               name="password"

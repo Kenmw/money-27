@@ -44,6 +44,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       FIN_ROOT: /data
+      FIN_OFFSITE_DEFERRED: ${FIN_OFFSITE_DEFERRED:-false}
     volumes:
       - ${FIN_ROOT:-/var/lib/fin}/config:/data/config
       - ${FIN_ROOT:-/var/lib/fin}/receipts:/data/receipts

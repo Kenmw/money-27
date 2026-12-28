@@ -33,6 +33,7 @@ export type State = LedgerData & {
   loans: Loan[];
   worth: string;
   health: {
+    localOnly?: boolean;
     usage: number;
     success: string;
     verified: string;
@@ -50,6 +51,7 @@ export type State = LedgerData & {
     requests: number;
   };
   recoveryEnabled: boolean;
+  gmailEnabled?: boolean;
   mailReady: boolean;
   allowedHost?: string;
   alerts: { category: string; threshold: number }[];

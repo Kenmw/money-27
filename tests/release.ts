@@ -170,6 +170,20 @@ try {
     storageState: await client.storageState(),
   });
   p.setDefaultTimeout(30000);
+  await p.goto(origin + "/#/settings/security");
+  await expect(
+    p.getByLabel("Gmail app password", { exact: true }),
+  ).toHaveAttribute("type", "password");
+  await expect(
+    p.getByRole("button", { name: "Begin enrollment" }),
+  ).toBeVisible();
+  await p.goto(origin + "/#/settings/ai");
+  await expect(
+    p.getByRole("combobox", { name: "Provider", exact: true }),
+  ).toHaveValue("OpenRouter");
+  await p
+    .getByRole("combobox", { name: "Provider", exact: true })
+    .selectOption({ label: "OpenAI" });
   await p.goto(origin + "/#/budget");
   await p.getByRole("button", { name: "Add item", exact: true }).click();
   await p.locator('dialog input[name="title"]').fill("Stream Plus");
