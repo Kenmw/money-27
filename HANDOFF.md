@@ -1,4 +1,49 @@
-# Fin handoff · 28 December 2026
+# Money 27 · core release candidate handoff · 28 December 2026
+
+**Paused at the owner's usage limit. The candidate has not been deployed. Staging health is unconfirmed. Do not promote.** The owner approved Phase 2 through staging only. Leave production, main and the baseline branch untouched. The owner will test and handle any production promotion personally.
+
+## Resume here
+
+- Use the isolated `fin-rc` checkout on [feature/fin-core-rc1](https://github.com/Kenmw/money-27/tree/feature/fin-core-rc1). Last implementation SHA is [d9505623af2256ca15bfabe09f34090d95132b9c](https://github.com/Kenmw/money-27/commit/d9505623af2256ca15bfabe09f34090d95132b9c). The handoff commit changes documentation only. Run `git status -sb`, `git rev-parse HEAD` and check the remote branch before continuing. Preserve any newer work.
+- Verified baseline on `feature/fin-responsive-pwa` was `50853dae5f6b42f03ad517485002401df448dbcc` with [passing checks](https://github.com/Kenmw/money-27/actions/runs/52236400620). The original staging source and 52 checked files matched this baseline before the lab work. No RC migration, switch of public traffic or change to the original staging application configuration was performed.
+- **First check the test VM.** The site previously returned HTTPS 200. During an isolated Docker build of `ff801ff` the VM became intermittently unreachable. At about 12:10 UTC the TCP ports accepted connections but HTTPS timed out after 15 seconds and SSH returned no useful status. The VM had about 1 GB RAM and no swap. Memory pressure is plausible, unconfirmed. The remote build outcome and any remaining lab containers are unknown.
+- Confirm the saved test SSH host key, DNS, test container origin and test database mount before any writes. Check VM health, kernel OOM events, disk, Docker build activity, the lab build log, container health and external HTTPS. If SSH is unavailable use the authorized **test** console. Recover the original test service first. Avoid forced reboot, broad Docker cleanup, destructive database commands or guessing a host. Inspect lab resources before removing any. Keep the original volumes and encrypted backup.
+
+## Evidence at pause
+
+| Check | Result |
+| --- | --- |
+| [41784cd](https://github.com/Kenmw/money-27/actions/runs/52289619906) | Green before the new image gate. Includes 19 unit tests, browser automation, restricted-role tests, recovery and provider fixtures. |
+| [ff801ff](https://github.com/Kenmw/money-27/actions/runs/52290643146) | Application checks passed. Image scan uncovered runtime OS and npm findings. |
+| [d950562](https://github.com/Kenmw/money-27/actions/runs/52291078972) | Test job passed including lint, types, unit, build, Chromium and WebKit, restricted-role release checks and isolated restore. [Image job failed](https://github.com/Kenmw/money-27/actions/runs/52291078972/job/161714537399). The patched app runtime passed the scan for fixable high and critical findings. PostgreSQL and Caddy still failed. |
+| Real staging backup | An encrypted pre-upgrade snapshot was made at about 11:31 UTC and restored successfully into disposable PostgreSQL around 11:34 UTC. Checked migrations, ledger, record counts and the empty private file manifest. Take and verify a fresh snapshot immediately before any migration. |
+| Staging and devices | A memory-limited baseline build and 14 tests ran on the VM. Full RC browser tests on the VM, restart, rollback, final HTTPS, physical phones and live integrations remain unverified. |
+
+## Agreed behavior and saved implementation
+
+- Preserve the dashboard. Edit named MWK rows in Month only. Derive Week, Quarter and Year from the same plan. Start with 25 December 2026 through 24 January 2027 in Africa/Blantyre. Explicit repeating rules generate planned occurrences automatically. Keep one-offs, month overrides and prior actuals separate. Check month-end clamping and late unpaid fixed commitments.
+- Goal targets are reminders until confirmed each month. Reserve outstanding fixed bills and confirmed savings once. Exclude savings balances and unreceived income from spendable cash. Saving a row creates no cash movement. Posted allocations, partial payments, settlements and reversals drive actuals. See `apps/api/worksheet.ts`, `apps/web/Worksheet.tsx` and migrations 015–017. Check legacy limit and forecast overlaps and parent residuals against a restored test copy.
+- Expense descriptions work online and offline. Mobile Home hides income including recent receipts of income. New pending data uses an origin-bound non-extractable browser key. Legacy pending entries must survive upgrade. Do not clear browser storage to fix sync. Browser eviction and compromise of the same origin remain risks.
+- The migration command is now explicit and the app uses a restricted database login. Follow `compose.yaml`, `apps/api/migrate.ts` and the CI workflow. Older README deployment instructions need updating before use. Preserve append-only ledger permissions and transaction locks.
+- Authenticator enrollment uses reauthentication and encrypted secret storage. Recovery requires a verified one-use email link **and** TOTP. Keep the secure VM admin fallback. No permanent recovery codes. Test expiry, reuse, throttling, session revocation and trusted proxy behavior again over staging HTTPS.
+- More → Settings → AI has provider discovery, encrypted key reuse, validation with a fictional receipt and protection of working settings on failure. CI uses controlled mail and provider fixtures. Live SMTP, verified mail delivery and provider account access still need secure test configuration. Never print credentials or send real receipts during verification.
+
+## Remaining release gates in order
+
+1. Restore confidence in staging health as above. Resolve PostgreSQL Alpine package and bundled Go utility findings and Caddy OS and Go module findings using supported patched images. Rebuild and scan all three actual images. Record digests. Keep the security gate enabled. Prefer building off the small VM and verifying the artifact digest before use.
+2. Run all checks on the exact candidate SHA. Follow [Fin checks](.github/workflows/checks.yml) with a disposable PostgreSQL 17 database and synthetic data. On staging isolate the lab database and app from the original project. Use a workstation browser through a loopback-only SSH tunnel for `tests/release.ts`. Keep database and API ports private. Avoid running a browser and heavy builds together on the VM.
+3. Recheck opening balances, K12,000 planned versus K14,000 paid yielding K2,000 over and one expense, K5,000 internal transfer with only K400 fee spent, expected income, partial and late payments, waivers, rescheduling, reversals, duplicate retries, savings confirmation, category rollups and future template edits. Check offline retry, manual entry with AI unavailable, failed receipt and model validation, unauthorized access, CSRF, session expiry, logs, upload limits and HSTS. Verify the signed-in UI as well as the API.
+4. Back up and restore the actual staging state again using `infra/backup.sh`. Keep the repository password separately recoverable. Configure and verify five daily local restore sets and weekly encrypted full off-site backups with eight weekly and twelve monthly copies retained. The owner accepts up to seven days of off-site loss. Coordinate the sleeping Google VM's 30-minute weekly window, verify host identity, check actual completion and perform a remote restore drill. Timers and off-site delivery are unverified. Never retain a plaintext dump on disk.
+5. Use a separate test Compose project with independent credentials, storage and database. Quiesce original test writes, stream the final test database copy privately and copy its private data. Apply additive migrations only to that copy. Compare ledger balances, rows, attachments and setup state. Start the candidate privately and verify it before switching test traffic. Keep the original test project intact.
+6. Rehearse rollback while writes are frozen. Stop the candidate proxy and app, restart the original test app and proxy against their original storage, then verify HTTPS and balances. Stop if any writes have diverged and reconcile before switching. After a successful rehearsal return to the candidate on staging only. Verify restart persistence, HTTPS, login and backup timers. Update README, phone checklist and this handoff with final SHA, deployment proof and risks. Stop for the owner's review.
+
+## Owner phone checks after staging is healthy
+
+Use fictional data. Check cold Home Screen launch, mobile income privacy and Income visibility. Enter a described purchase offline, reconnect and confirm exactly one posting on both devices. Check a receipt failure and manual retry. Pay a planned bill in parts, reverse it, confirm a savings reminder and compare safe-to-spend. Change next month and recheck this month's actuals. Browser simulation does not establish physical iPhone behavior.
+
+---
+
+## Archived baseline notes · superseded by the RC status above
 
 Work paused at the owner's request on `feature/fin-responsive-pwa` in `Kenmw/money-27`. The branch starts at `d506dc7`. The design boards and [site map](docs/FIN-SITE-MAP.md) are in `bd9a055`. The original implementation is in `dc20e07`. This checkpoint saves the offline sync fixes, device tests and [phone checklist](docs/PHONE-ACCEPTANCE.md). No deployment or merge was performed.
 
