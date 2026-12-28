@@ -81,3 +81,13 @@ test("month-end and fortnightly recurrence retain the original anchor", () => {
     ["2026-12-25", "2027-01-08", "2027-01-22"],
   );
 });
+test("A late partial bill is reserved once, from its rescheduled financial month", () => {
+  const late = { ...bill("Internet", "12000", "5000"), start: "2026-11-25" };
+  const reserve = (date: string, item: PlanItem) =>
+    commitmentMetrics(date, [item], "50000", "0", "0").reserve;
+  assert.equal(reserve(day, late), "7000.00");
+  const next = { ...late, rescheduled: "2027-02-01" };
+  assert.equal(reserve(day, next), "0.00");
+  assert.equal(reserve("2027-01-25", next), "7000.00");
+  assert.equal(reserve("2027-02-10", { ...next, settled: true }), "0.00");
+});

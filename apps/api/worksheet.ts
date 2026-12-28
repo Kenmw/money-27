@@ -142,14 +142,29 @@ export async function worksheet(sql: postgres.Sql, b: Row) {
       if (
         start < month() &&
         !(
-          row.remove === "yes" &&
+          (row.remove === "yes" || row.reschedule) &&
           old?.kind === "fixed" &&
           !old.legacy &&
+          !old.waived &&
           row.scope !== "future"
         )
       )
         throw Error();
       if (start < month()) {
+        const [bill] =
+          await t`select settled,planned>actual as outstanding from item_status where id=${old.id}`;
+        if (!bill.outstanding || bill.settled) throw new StalePlan();
+        if (row.reschedule) {
+          if (
+            row.remove === "yes" ||
+            !validDate(row.reschedule) ||
+            row.reschedule < today() ||
+            row.reschedule >= shiftMonth(month(), 24)
+          )
+            throw Error();
+          await t`update plan_items set rescheduled=${row.reschedule},version=version+1 where id=${old.id}`;
+          continue;
+        }
         await t`update plan_items set waived=true,version=version+1 where id=${old.id}`;
         continue;
       }
@@ -209,7 +224,7 @@ export async function worksheet(sql: postgres.Sql, b: Row) {
 export async function readItems(sql: postgres.Sql) {
   const rows = await sql<
     PlanItem[]
-  >`select id,start::text,title,kind,category,line,goal,planned,due::text,template,rule,legacy,confirmed,version,actual,(settled or exists(select from plan_items where id=item_status.id and waived)) settled from item_status where not skipped order by start,due nulls last,title,id`;
+  >`select id,start::text,title,kind,category,line,goal,planned,due::text,template,rule,legacy,confirmed,version,actual,(select rescheduled::text from plan_items where id=item_status.id) rescheduled,(settled or exists(select from plan_items where id=item_status.id and waived)) settled from item_status where not skipped order by start,due nulls last,title,id`;
   // Unmatched historic postings only consume legacy envelopes, never a named bill.
   const legacy = rows.filter((r) => r.legacy);
   if (legacy.length) {

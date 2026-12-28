@@ -166,7 +166,15 @@ export function Worksheet({
       )}
       {overdue.length > 0 && (
         <p className="negative">
-          Overdue bills · {full(sum(overdue.map(owed)))}
+          Bills carried forward ·{" "}
+          {full(
+            sum(
+              overdue
+                .filter((i) => !i.rescheduled || i.rescheduled < current.end)
+                .map(owed),
+            ),
+          )}{" "}
+          reserved this month
         </p>
       )}
       <div className="worksheet-rows">
@@ -190,11 +198,13 @@ export function Worksheet({
                 : i.kind === "saving"
                   ? "Saved"
                   : "Paid"
-              : new D(i.actual).gt(0)
-                ? "Partial"
-                : old
-                  ? "Overdue"
-                  : "Open";
+              : i.rescheduled && i.rescheduled >= current.date
+                ? "Rescheduled"
+                : new D(i.actual).gt(0)
+                  ? "Partial"
+                  : old
+                    ? "Overdue"
+                    : "Open";
           const due = owed(i);
           return (
             <div key={i.id} className="worksheet-row">
@@ -207,6 +217,9 @@ export function Worksheet({
                 <small>
                   {label(i, s)} · {i.legacy ? "Imported" : kinds[i.kind]}
                   {i.due ? " · " + shortDate(i.due, true) : ""}
+                  {i.rescheduled
+                    ? " · Moved to " + shortDate(i.rescheduled, true)
+                    : ""}
                   {i.rule ? " · " + i.rule : ""}
                 </small>
               </button>
@@ -509,6 +522,52 @@ export function Worksheet({
       {posting && (
         <Dialog title={posting.title} close={() => pay(undefined)}>
           <Pair name="Still due" value={full(owed(posting))} />
+          {posting.start < current.start &&
+            posting.kind === "fixed" &&
+            owed(posting).gt(0) && (
+              <form
+                className="fields"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const reschedule = String(
+                    new FormData(e.currentTarget).get("reschedule"),
+                  );
+                  if (
+                    await save(
+                      {
+                        action: "worksheet",
+                        start: posting.start,
+                        changes: JSON.stringify([
+                          {
+                            id: posting.id,
+                            version: String(posting.version),
+                            reschedule,
+                          },
+                        ]),
+                      },
+                      "Bill rescheduled",
+                    )
+                  )
+                    pay(undefined);
+                }}
+              >
+                <label>
+                  New due date
+                  <input
+                    name="reschedule"
+                    type="date"
+                    required
+                    min={current.date}
+                    max={datePlus(shiftMonth(current.start, 24), -1)}
+                  />
+                </label>
+                <p className="muted">
+                  The remaining balance is reserved from the new financial
+                  month. Prior payments stay linked.
+                </p>
+                <button className="button">Reschedule balance</button>
+              </form>
+            )}
           {s.links
             .filter((a) => a.item === posting.id)
             .map((a) => (

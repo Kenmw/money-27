@@ -17,6 +17,7 @@ export type PlanItem = {
   version: number;
   actual: string;
   settled: boolean;
+  rescheduled?: string | null;
 };
 const day = 86400000;
 export function shiftMonth(iso: string, n: number) {
@@ -71,6 +72,7 @@ export function commitmentMetrics(
   const fixed = items.filter(
     (i) =>
       i.kind === "fixed" &&
+      (!i.rescheduled || period(i.rescheduled).start <= start) &&
       (i.start === start || (!i.legacy && i.start < start)),
   );
   const fixedDue = sum(fixed.map(owed));

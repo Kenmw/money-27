@@ -24,6 +24,19 @@ for (const url of [
 ])
   expect((await client.get(url)).status()).toBe(401);
 expect((await client.get("/api")).status()).toBe(200);
+for (const url of ["/save", "/ai"]) {
+  expect((await client.post(url, { data: { action: "test" } })).status()).toBe(
+    401,
+  );
+}
+expect(
+  (
+    await client.post("/save", {
+      headers: { Origin: "https://invalid.example" },
+      data: { action: "logout" },
+    })
+  ).status(),
+).toBe(403);
 const code =
     process.env.FIN_RC_LAB_SETUP ||
     readFileSync(root + "/config/setup", "utf8").trim(),
@@ -104,6 +117,9 @@ const id = await write("expense", body);
 await write("expense", body, id);
 const paid = await state();
 expect(paid.stats.spent).toBe("14000.00");
+expect(
+  Number(item(paid, "Netflix").actual) - Number(item(paid, "Netflix").planned),
+).toBe(2000);
 expect(paid.stats.reserve).toBe("8000.00");
 expect(item(paid, "Netflix").actual).toBe("14000.00");
 expect(paid.history.filter((i) => i.id === id)).toHaveLength(1);
@@ -210,6 +226,29 @@ try {
 await write("logout");
 expect((await client.get("/report/csv")).status()).toBe(401);
 expect((await auth(password)).ok()).toBeTruthy();
+expect(
+  (
+    await client.post("/receipt/process", {
+      headers: { "Content-Type": "application/octet-stream" },
+      data: Buffer.from("no image"),
+    })
+  ).ok(),
+).toBeFalsy();
+expect(
+  (
+    await client.post("/save", {
+      data: { action: "invalid", memo: "x".repeat(70000) },
+    })
+  ).status(),
+).toBe(413);
+for (let n = 0; n < 11; n++) {
+  const failure = await client.post("/auth", {
+    headers: { "X-Forwarded-For": "192.0.2." + (n + 1) },
+    data: { password: "invalid" },
+  });
+  expect([401, 429]).toContain(failure.status());
+  if (n === 10) expect(failure.status()).toBe(429);
+}
 if (!process.env.FIN_RC_LAB_SETUP) {
   await verifyConnections(password);
   expect((await client.get("/report/csv")).status()).toBe(401);
