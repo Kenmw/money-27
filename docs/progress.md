@@ -105,3 +105,5 @@ CI 52289619906 passed at 41784cd, including 19 unit tests, restricted-role integ
 The first image gate for ff801ff flagged old base OS packages and npm's own dependencies. The runtime stage now copies Node without npm, patches its OS and checks native modules at build time. CI inspects each service image and reports all failures.
 
 Staging returned HTTPS 200 on resumption and the prior isolated build had finished. At f8fa60b the application checks passed and Trivy still flagged the database and proxy. Build patched services off the small VM, verify database startup and Caddy configuration, then deliver only the scanned images by commit and checksum. Recheck the staging backup and use an isolated synthetic lab before any switch.
+
+At 0a18b47 the app and Caddy passed, as did PostgreSQL OS packages. The scanner still detected the original gosu at the symlink path. Replace the file with the packaged su-exec binary, compare bytes and exercise the privilege drop in the build. Local runtime npm audit found zero vulnerabilities and 19 unit tests passed.
